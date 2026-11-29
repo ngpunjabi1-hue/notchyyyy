@@ -94,6 +94,8 @@ Voice notes (on-device Whisper, English and Hinglish), the Agent tab (Claude, Co
 ## Where the code lives
 `ngpunjabi1-hue/notchyyyy` (public), folder `windows/`, branch `windows-port` (`main` untouched).
 CI: `.github/workflows/windows.yml` runs on every push to `windows-port` that touches `windows/`.
+Releases: pushing a tag `win-vX.Y.Z` runs `.github/workflows/windows-release.yml`, which builds, installs once to check,
+then publishes `win-vX.Y.Z` and moves `win-latest` (both `--latest=false`). **1.0.0 released 2026-11-29.**
 
 ## Display scaling
 Verified on the Windows runner at 100 % (1024×768) and, switched live by `ci/display.ps1`, at 125 % and 150 % (1920×1080):
