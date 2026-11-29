@@ -1,13 +1,14 @@
 # Installs or updates Notchyyyy for Windows, for the current user (no administrator rights).
-#   irm https://github.com/__REPO__/releases/latest/download/install.ps1 | iex
-# It downloads the installer from the latest release and runs it quietly. Notchyyyy then keeps itself up to date.
+#   irm https://github.com/__REPO__/releases/download/win-latest/install.ps1 | iex
+# It downloads the installer from the Windows release (the fixed tag win-latest: the repo's "Latest" release is the
+# Mac app's) and runs it quietly. Notchyyyy then keeps itself up to date.
 # Your settings, clipboard history, tasks and pins (in %APPDATA%\Notchyyyy) are kept.
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest's progress bar slows the download a lot
 
 # where releases come from (NOTCHYYYY_RELEASES points elsewhere for testing)
-$base = if ($env:NOTCHYYYY_RELEASES) { $env:NOTCHYYYY_RELEASES.TrimEnd('/') } else { 'https://github.com/__REPO__/releases/latest/download' }
+$base = if ($env:NOTCHYYYY_RELEASES) { $env:NOTCHYYYY_RELEASES.TrimEnd('/') } else { 'https://github.com/__REPO__/releases/download/win-latest' }
 
 # Windows 10 (October 2018 update, build 17763) or later
 $build = [Environment]::OSVersion.Version.Build
@@ -23,7 +24,7 @@ if (-not [Environment]::Is64BitOperatingSystem) {
 $setup = Join-Path ([IO.Path]::GetTempPath()) "Notchyyyy-Setup-$([guid]::NewGuid().ToString('N').Substring(0, 8)).exe"
 try {
     Write-Host 'Downloading Notchyyyy...'
-    Invoke-WebRequest -Uri "$base/Notchyyyy-win-Setup.exe" -OutFile $setup -UseBasicParsing
+    Invoke-WebRequest -Uri "$base/Notchyyyy-Windows-Setup.exe" -OutFile $setup -UseBasicParsing
     # a running copy is closed first (the installer starts the new one)
     Get-Process -Name Notchyyyy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     Write-Host 'Installing...'

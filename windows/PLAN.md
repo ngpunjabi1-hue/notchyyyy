@@ -75,9 +75,16 @@ Voice notes (on-device Whisper, English and Hinglish), the Agent tab (Claude, Co
 - **The setup's last tip** is "Ctrl+1…9 switch tabs, Esc closes" (the Mac's voice-note shortcut arrives with voice
   notes in release 2).
 - **Installing and updating (Velopack, in place of the Mac's Sparkle)**: per-user, no administrator rights, into
-  %LocalAppData%\Notchyyyy; a Start-menu shortcut (no desktop icon) and an entry in Settings › Apps. The one-line
-  install is `irm https://github.com/<repo>/releases/latest/download/install.ps1 | iex`. The update feed is baked in
-  when a release is built (`-p:NotchUpdateFeed=https://github.com/<repo>`); until then it's empty and the app never
+  %LocalAppData%\Notchyyyy; a Start-menu shortcut (no desktop icon) and an entry in Settings › Apps. Windows 10 1809
+  (build 17763) or later, 64-bit.
+- **Windows releases never become the repo's "Latest"**: `/releases/latest` is the Mac app's (its Sparkle appcast,
+  install.sh and Notchyyyy.zip), so every Windows release is made with `gh release create … --latest=false`: a
+  versioned tag `win-vX.Y.Z`, and the moving tag `win-latest`, which always holds the newest Windows release's
+  assets — `Notchyyyy-Windows-Setup.exe`, `install.ps1`, and Velopack's feed (`releases.win.json` and the
+  `Notchyyyy-X.Y.Z-full.nupkg` / delta packages). The one-line install is
+  `irm https://github.com/<repo>/releases/download/win-latest/install.ps1 | iex`; the update feed baked in when a
+  release is built is `-p:NotchUpdateFeed=https://github.com/<repo>/releases/download/win-latest` (read as a plain
+  web folder, so the app never asks GitHub which release is newest). Until a release it's empty and the app never
   looks. Updates follow the Mac's rhythm (launch, hourly, stepping away; install after 15 s idle; "Updated to …"
   bubble). Unsigned: nothing is code-signed yet, so a browser download of Setup.exe would show SmartScreen's
   warning; the PowerShell line doesn't (it doesn't mark the download as from the internet).

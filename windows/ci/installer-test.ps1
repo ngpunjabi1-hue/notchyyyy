@@ -1,5 +1,7 @@
 # Installs, updates and uninstalls Notchyyyy on this machine the way a person would, and checks each step.
-# Run by CI with Windows PowerShell 5.1 (what every Windows PC has). Nothing is published: releases are a local folder.
+# Run by CI with Windows PowerShell 5.1 (what every Windows PC has). Nothing is published: the releases are served from
+# this machine over HTTP, laid out as the win-latest release tag will be (Notchyyyy-Windows-Setup.exe, install.ps1,
+# releases.win.json and the packages), and the app updates from that address exactly as it will from GitHub.
 #   installer-test.ps1 -Releases <dir with the 0.1.0 release> -Next <published 0.1.1 folder> -Vpk <vpk.exe> -Out <dir>
 param([string]$Releases, [string]$Next, [string]$Vpk, [string]$Out, [string]$Icon)
 
@@ -65,16 +67,27 @@ Shot 'installed-0.1.0.png'
 Get-Process Notchyyyy -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Seconds 1
 
-# ---- 2. a new version appears; the installed app finds it, downloads it, installs it when idle, restarts ----
+# ---- 2. a new version appears on the release page; the installed app finds it there, downloads it, installs it when
+#         idle, restarts ----
 & $Vpk pack -u Notchyyyy -v 0.1.1 -p $Next -e Notchyyyy.exe --packTitle Notchyyyy --packAuthors Notchyyyy -i $Icon `
     --shortcuts StartMenuRoot --aumid Notchyyyy.Notchyyyy -o $Releases --skip-updates 2>&1 | Out-File (Join-Path $Out 'pack-0.1.1.log')
 Check '0.1.1 is packed beside 0.1.0 (with a delta)' ((Get-ChildItem $Releases -Filter '*0.1.1*delta*').Count -ge 1) ((Get-ChildItem $Releases).Name -join ', ')
+# the release page (the win-latest tag): what vpk made, the installer under its published name, and install.ps1
+$serve = Join-Path $Out 'serve'
+New-Item -ItemType Directory -Force -Path $serve | Out-Null
+Copy-Item (Join-Path $Releases '*') $serve -Recurse
+Move-Item (Join-Path $serve 'Notchyyyy-win-Setup.exe') (Join-Path $serve 'Notchyyyy-Windows-Setup.exe') -Force
+Copy-Item (Join-Path $PSScriptRoot '..\installer\install.ps1') $serve
+Info "release assets: $((Get-ChildItem $serve).Name -join ', ')"
+$server = Start-Process -FilePath python -ArgumentList '-m', 'http.server', '8765', '--bind', '127.0.0.1' -WorkingDirectory $serve -PassThru -WindowStyle Hidden
+$feed = 'http://127.0.0.1:8765'
+Check 'the release page is up' (WaitFor { try { (Invoke-WebRequest "$feed/releases.win.json" -UseBasicParsing).StatusCode -eq 200 } catch { $false } } 15)
 # the pointer away from the notch: an update installs only while nobody is using it
 [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(120, 700)
 $log = Join-Path $Out 'update.log'
-Start-Process -FilePath $current -ArgumentList '--update-feed', $Releases, '--update-now', '--update-log', $log
+Start-Process -FilePath $current -ArgumentList '--update-feed', $feed, '--update-now', '--update-log', $log
 $updated = WaitFor { (Test-Path $log) -and ((Get-Content $log -Raw) -match 'running 0\.1\.1 after an update from 0\.1\.0') } 120
-Check 'it finds 0.1.1, installs it while the notch is idle, and restarts as 0.1.1' $updated
+Check 'it finds 0.1.1 on the release page, installs it while the notch is idle, and restarts as 0.1.1' $updated
 if (Test-Path $log) { Get-Content $log | ForEach-Object { Info "update log: $_" } }
 Start-Sleep -Milliseconds 1800
 Shot 'updated-bubble.png'
@@ -97,15 +110,9 @@ Check 'it is taken off the startup list' (-not (Get-ItemProperty $runKey -Name N
 Check 'its notification identity is removed' (-not (Test-Path 'HKCU:\Software\Classes\AppUserModelId\Notchyyyy.Notchyyyy'))
 Check 'your data is left for you' (Test-Path (Join-Path $data 'settings.json'))
 
-# ---- 4. the one-line install, exactly as people will run it (served from this machine) ----
-$serve = Join-Path $Out 'serve'
-New-Item -ItemType Directory -Force -Path $serve | Out-Null
-Copy-Item (Join-Path $PSScriptRoot '..\installer\install.ps1') $serve
-Copy-Item (Join-Path $Releases '*') $serve -Recurse
-$server = Start-Process -FilePath python -ArgumentList '-m', 'http.server', '8765', '--bind', '127.0.0.1' -WorkingDirectory $serve -PassThru -WindowStyle Hidden
-Start-Sleep -Seconds 2
-$env:NOTCHYYYY_RELEASES = 'http://127.0.0.1:8765'
-$installOut = (irm http://127.0.0.1:8765/install.ps1 | iex) *>&1 | Out-String
+# ---- 4. the one-line install, exactly as people will run it (from the same release page) ----
+$env:NOTCHYYYY_RELEASES = $feed
+$installOut = (irm "$feed/install.ps1" | iex) *>&1 | Out-String
 Info "install.ps1 said: $($installOut.Trim() -replace '\s+', ' ')"
 Check 'irm ... | iex installs Notchyyyy' (Test-Path $current) (Version $current)
 Check 'and starts it' (WaitFor { Get-Process Notchyyyy -ErrorAction SilentlyContinue } 15)

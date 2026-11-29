@@ -193,7 +193,7 @@ jobs:
         if: success()
         run: |
           New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/laptop" | Out-Null
-          Copy-Item "$env:RUNNER_TEMP/releases/Notchyyyy-win-Setup.exe" "$env:RUNNER_TEMP/laptop/"
+          Copy-Item "$env:RUNNER_TEMP/releases/Notchyyyy-win-Setup.exe" "$env:RUNNER_TEMP/laptop/Notchyyyy-Windows-Setup.exe"
           Copy-Item ci/laptop/* "$env:RUNNER_TEMP/laptop/"
 
       - name: Upload the laptop installer

@@ -12,8 +12,10 @@ namespace Notchyyyy.Updates;
 /// and restarts once the notch has been left alone for 15 seconds in a row (never mid-use). A chip in the open
 /// notch's header offers to install at once; afterwards a small bubble says "Updated to …".
 ///
-/// Where updates come from is fixed when a release is built (the NotchUpdateFeed build property: a GitHub repo's
-/// address); until a release is made there is none, and nothing ever goes to the network. Settings, clipboard, tasks
+/// Where updates come from is fixed when a release is built (the NotchUpdateFeed build property): the Windows
+/// release's own fixed tag, https://github.com/<repo>/releases/download/win-latest — never the repo's "Latest"
+/// release, which belongs to the Mac app (its Sparkle feed and installer live there). Until a release is made the
+/// feed is empty, and nothing ever goes to the network. Settings, clipboard, tasks
 /// and pins live in %APPDATA%\Notchyyyy, which updates never touch.
 /// </summary>
 public sealed class Updater
@@ -41,8 +43,10 @@ public sealed class Updater
         if (string.IsNullOrWhiteSpace(feed) || Debug.Sample || Debug.Has("--perf")) return;
         try
         {
-            IUpdateSource source = feed.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase)
-                ? new GithubSource(feed, null, false)
+            // a web address (the win-latest tag's download folder) or a local folder (tests): Velopack reads
+            // releases.win.json there and fetches the package beside it
+            IUpdateSource source = feed.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                ? new SimpleWebSource(feed)
                 : new SimpleFileSource(new DirectoryInfo(feed));
             var um = new UpdateManager(source);
             if (um.IsInstalled) _um = um;

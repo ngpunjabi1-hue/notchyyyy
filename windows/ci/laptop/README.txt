@@ -1,6 +1,6 @@
 Notchyyyy for Windows: test installer (not a release)
 
-1. Run Notchyyyy-win-Setup.exe.
+1. Run Notchyyyy-Windows-Setup.exe.
    It's not signed yet, so Windows may say "Windows protected your PC": click "More info", then "Run anyway".
    It installs for you only (no administrator rights) and adds Notchyyyy to the Start menu.
    Start it from the Start menu. The first time, it opens a short setup in the notch.

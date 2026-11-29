@@ -20,8 +20,9 @@
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
   <ItemGroup>
-    <!-- where updates come from: set when a release is built (-p:NotchUpdateFeed=https://github.com/owner/repo);
-         empty, the app never looks -->
+    <!-- where updates come from: set when a release is built
+         (-p:NotchUpdateFeed=https://github.com/owner/repo/releases/download/win-latest, the Windows release's own
+         tag, never /releases/latest, which is the Mac app's); empty, the app never looks -->
     <AssemblyMetadata Include="NotchUpdateFeed" Value="$(NotchUpdateFeed)" />
   </ItemGroup>
   <ItemGroup>
