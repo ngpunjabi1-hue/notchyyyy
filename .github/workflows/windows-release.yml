@@ -1,0 +1,105 @@
+# Notchyyyy for Windows: a release. Runs when a tag win-vX.Y.Z is pushed.
+#
+# Windows releases never become the repo's "Latest": /releases/latest is the Mac app's (its Sparkle appcast,
+# install.sh and Notchyyyy.zip). So both releases made here use --latest=false:
+#   win-vX.Y.Z   this version, kept
+#   win-latest   moved to each new version: where the one-line installer and the app's updater look
+name: Windows release
+
+on:
+  push:
+    tags: ['win-v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: windows
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FEED: https://github.com/${{ github.repository }}/releases/download/win-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Version from the tag
+        run: |
+          $v = "${{ github.ref_name }}" -replace '^win-v', ''
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "the tag must be win-vX.Y.Z (got ${{ github.ref_name }})" }
+          "VERSION=$v" >> $env:GITHUB_ENV
+          Write-Host "Releasing Notchyyyy for Windows $v"
+
+      - name: Publish (self-contained, with the update feed built in)
+        run: dotnet publish src/Notchyyyy/Notchyyyy.csproj -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -p:Version=$env:VERSION "-p:NotchUpdateFeed=$env:FEED" -o "$env:RUNNER_TEMP/pub"
+
+      - name: Velopack's packer
+        run: dotnet tool install -g vpk --version 1.2.161
+
+      - name: The previous release (so this one carries a delta from it; none before the first)
+        run: |
+          vpk download http --url $env:FEED -o "$env:RUNNER_TEMP/releases"
+          if ($LASTEXITCODE -ne 0) { Write-Host "no previous Windows release: a full package only"; $global:LASTEXITCODE = 0 }
+
+      - name: Pack
+        run: vpk pack -u Notchyyyy -v $env:VERSION -p "$env:RUNNER_TEMP/pub" -e Notchyyyy.exe --packTitle Notchyyyy --packAuthors Notchyyyy -i src/Notchyyyy/Assets/notchyyyy.ico --shortcuts StartMenuRoot --aumid Notchyyyy.Notchyyyy -o "$env:RUNNER_TEMP/releases" --skip-updates
+
+      - name: The release's files
+        run: |
+          $r = "$env:RUNNER_TEMP/releases"; $a = "$env:RUNNER_TEMP/assets"
+          New-Item -ItemType Directory -Force -Path $a | Out-Null
+          Copy-Item "$r/Notchyyyy-win-Setup.exe" "$a/Notchyyyy-Windows-Setup.exe"
+          Copy-Item "$r/releases.win.json", "$r/assets.win.json", "$r/RELEASES" $a
+          Copy-Item "$r/Notchyyyy-$env:VERSION-full.nupkg" $a
+          Get-ChildItem $r -Filter "Notchyyyy-$env:VERSION-delta.nupkg" | Copy-Item -Destination $a
+          (Get-Content installer/install.ps1 -Raw).Replace('__REPO__', '${{ github.repository }}') | Set-Content "$a/install.ps1" -Encoding ascii -NoNewline
+          if (Select-String -Path "$a/install.ps1" -Pattern '__REPO__' -Quiet) { throw 'install.ps1 still has __REPO__' }
+          Get-ChildItem $a | ForEach-Object { "{0,-40} {1,12:N0} bytes" -f $_.Name, $_.Length }
+
+      - name: Check the installer before publishing (installs quietly, the right version, uninstalls)
+        run: |
+          $p = Start-Process "$env:RUNNER_TEMP/assets/Notchyyyy-Windows-Setup.exe" -ArgumentList '--silent' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "setup exit code $($p.ExitCode)" }
+          $exe = "$env:LOCALAPPDATA/Notchyyyy/current/Notchyyyy.exe"
+          $ver = (Get-Item $exe).VersionInfo.ProductVersion
+          Write-Host "installed $ver"
+          if ($ver -notlike "$env:VERSION*") { throw "installed $ver, expected $env:VERSION" }
+          Start-Process "$env:LOCALAPPDATA/Notchyyyy/Update.exe" -ArgumentList 'uninstall', '--silent' -Wait
+
+      - name: Publish ${{ github.ref_name }} and move win-latest (neither is the repo's Latest)
+        shell: bash
+        run: |
+          set -euo pipefail
+          notes="Notchyyyy for Windows ${VERSION}.
+
+          Install with one line in PowerShell:
+              irm https://github.com/${{ github.repository }}/releases/download/win-latest/install.ps1 | iex
+          or run Notchyyyy-Windows-Setup.exe. Windows 10 version 1809 or later, 64-bit; installs for you only, no administrator rights. It keeps itself up to date.
+
+          Not code-signed yet: a browser download of the installer may show \"Windows protected your PC\" (More info, then Run anyway)."
+          assets=("$(cygpath -u "$RUNNER_TEMP")"/assets/*)
+          printf 'asset: %s\n' "${assets[@]}"
+          gh release create "${{ github.ref_name }}" "${assets[@]}" --verify-tag --latest=false \
+            --title "Notchyyyy for Windows ${VERSION}" --notes "$notes"
+          gh release delete win-latest --cleanup-tag --yes 2>/dev/null || echo "no win-latest yet"
+          gh release create win-latest "${assets[@]}" --target "${{ github.sha }}" --latest=false \
+            --title "Notchyyyy for Windows (newest: ${VERSION})" --notes "$notes"
+
+      - name: The repo's Latest is still the Mac app's
+        shell: bash
+        run: |
+          latest=$(gh api repos/${{ github.repository }}/releases/latest --jq .tag_name)
+          echo "Latest: $latest"
+          case "$latest" in win-*) echo "a Windows release became Latest" >&2; exit 1;; esac
