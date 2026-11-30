@@ -219,3 +219,25 @@ jobs:
           path: |
             ${{ runner.temp }}/installer
             ${{ runner.temp }}/releases/*.json
+
+  # Real life: the earlier releases people installed from GitHub update themselves to the newest one on GitHub.
+  real-update:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: windows
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Published releases update themselves from GitHub
+        run: ./ci/real-update.ps1 -Repo "${{ github.repository }}" -Tags win-v1.0.0,win-v1.1.0 -Out "$env:RUNNER_TEMP/real-update"
+
+      - name: Upload the update logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: real-update
+          path: ${{ runner.temp }}/real-update/*.txt
+
