@@ -217,14 +217,18 @@ public static class WinSelfTest
             await Wait(0.5);
             var after = Capture(); Save(after, Path.Combine(dir, $"{theme}-3-closed-again.png"));
             int diff2 = 0;
+            // the closed pill's own live content (Sprout breathing and blinking, a breathing Zz when the runner has been
+            // idle a minute, music bars) is allowed to move: anything left behind by the open notch would be outside it
+            var cs = sh.Model.ClosedSize;
+            int pillHalf = Px(cs.Width / 2 + 4), pillBottom = rc.T + Px(cs.Height + 4);
             for (int y = rc.T; y < Math.Min(rc.B, shh); y += 2)
             for (int x = Math.Max(rc.L, 0); x < Math.Min(rc.R, sw); x += 2)
             {
+                if (y < pillBottom && Math.Abs(x - cx) <= pillHalf) continue;
                 var a = after.At(x, y); var b = closed.At(x, y);
                 if (Math.Abs(a.r - b.r) + Math.Abs(a.g - b.g) + Math.Abs(a.b - b.b) > 30) diff2++;
             }
-            // the music bars move, so allow a few pixels around them
-            Check("closed again looks like before it opened (nothing left behind)", diff2 < 60, $"{diff2} pixels differ");
+            Check("closed again looks like before it opened (nothing left behind)", diff2 < 20, $"{diff2} pixels differ outside the pill");
 
             // the cursor position is read correctly at the edge of the hot zone (DPI mapping)
             SetCursorPos(cx + Px(140), rc.T + Px(10));
