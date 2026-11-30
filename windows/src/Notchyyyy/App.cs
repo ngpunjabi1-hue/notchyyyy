@@ -119,11 +119,7 @@ public sealed class Shell
             Tracker.Collapse();
             DispatcherTimer.RunOnce(() => Platform.Capture.Start(video), TimeSpan.FromSeconds(0.4));
         };
-        Window.KeyDown += (_, e) =>
-        {
-            bool typing = NotchKeys.IsTyping(TopLevel.GetTopLevel(Window)?.FocusManager?.GetFocusedElement());
-            if (NotchKeys.Handle(Model, Tracker.Collapse, e.Key, e.KeyModifiers, typing)) e.Handled = true;
-        };
+        NotchKeys.Attach(Window, Model, Tracker.Collapse);
         Window.Opened += (_, _) =>
         {
             DispatcherTimer.Run(() =>

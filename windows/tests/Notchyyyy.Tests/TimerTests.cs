@@ -181,6 +181,7 @@ public class TimerTests
             Win = new Window { Width = 820, Height = 430, Content = new Grid { Background = new SolidColorBrush(Color.FromRgb(140, 160, 190)), Children = { Stage } } };
             Win.Show();
             Win.SetRenderScaling(2);
+            NotchKeys.Attach(Win, M, () => M.Expanded = false);   // the app's own key wiring
             if (open) { Clock.Now = 1.1; M.Expanded = true; }
             Run(2.2);
         }
@@ -203,7 +204,15 @@ public class TimerTests
         public Point Centre(Control c, double dx = 0, double dy = 0) => c.TranslatePoint(new Point(c.Bounds.Width / 2 + dx, c.Bounds.Height / 2 + dy), Win)!.Value;
         public Point At(Control c, Point p) => c.TranslatePoint(p, Win)!.Value;
         public void Click(Point p) { Win.MouseMove(p, RawInputModifiers.None); Win.MouseDown(p, MouseButton.Left); Win.MouseUp(p, MouseButton.Left); Dispatcher.UIThread.RunJobs(); }
-        public bool Key(Key k, bool typing = false) => NotchKeys.Handle(M, () => M.Expanded = false, k, KeyModifiers.None, typing);
+        /// A real key press through Avalonia's input (keyboard navigation included: it used to take the arrows).
+        public void Key(Key k)
+        {
+            var pk = k switch { Avalonia.Input.Key.Up => PhysicalKey.ArrowUp, Avalonia.Input.Key.Down => PhysicalKey.ArrowDown,
+                Avalonia.Input.Key.Space => PhysicalKey.Space, Avalonia.Input.Key.R => PhysicalKey.R, Avalonia.Input.Key.L => PhysicalKey.L, _ => PhysicalKey.None };
+            Win.KeyPress(k, RawInputModifiers.None, pk, null);
+            Win.KeyRelease(k, RawInputModifiers.None, pk, null);
+            Dispatcher.UIThread.RunJobs();
+        }
         public void Dispose() { Win.Close(); Prefs.Shared.Appearance = Appearance.Dark; }
     }
 
@@ -251,13 +260,16 @@ public class TimerTests
         t.Duration = 297;
         rig.Click(rig.At(rig.Timer.Seconds, rig.Timer.Seconds.UpRect.Center));
         Assert.Equal(300, t.Duration);                     // 4:57 → 5:00
-        Assert.True(rig.Key(Avalonia.Input.Key.Up)); Assert.Equal(360, t.Duration);
-        Assert.True(rig.Key(Avalonia.Input.Key.Down)); Assert.Equal(300, t.Duration);
+        rig.Key(Avalonia.Input.Key.Up); Assert.Equal(360, t.Duration);
+        rig.Key(Avalonia.Input.Key.Down); Assert.Equal(300, t.Duration);
         rig.Run(rig.Clock.Now + 0.5);
         Assert.Equal("05", rig.Timer.Minutes.Text);
         // while typing a label, the keys are the text field's
-        Assert.False(rig.Key(Avalonia.Input.Key.Up, typing: true));
-        Assert.False(rig.Key(Avalonia.Input.Key.Space, typing: true));
+        rig.Click(rig.Centre(rig.Timer.LabelBox));
+        Assert.True(rig.Timer.LabelBox.IsFocused);
+        rig.Key(Avalonia.Input.Key.Up);
+        rig.Key(Avalonia.Input.Key.Space);
+        Assert.Equal(300, t.Duration);
         Assert.Equal(TimerState.Idle, t.State);
     }
 
@@ -270,7 +282,7 @@ public class TimerTests
         var t = rig.M.Countdown;
         t.Label = "Tea";
         t.Duration = 120;
-        Assert.True(rig.Key(Avalonia.Input.Key.Space));
+        rig.Key(Avalonia.Input.Key.Space);
         Assert.Equal(TimerState.Running, t.State);
         var bmp = rig.Run(rig.Clock.Now + 30.4);           // a quarter gone (and the cross-fade finished)
         bmp.Save(Path.Combine(Out("timer"), $"running-{Look(light)}.png"), new PngBitmapEncoderOptions());
@@ -348,6 +360,9 @@ public class TimerTests
         rig.Run(rig.Clock.Now + 0.8);
         Assert.IsType<TimerView>(rig.ClockTab.Current);
         rig.Frame().Save(Path.Combine(Out("timer"), "switch-timer.png"), new PngBitmapEncoderOptions());
+        // straight after clicking the switch, ↑ reaches the timer (keyboard navigation took it: seen on Windows)
+        rig.Key(Avalonia.Input.Key.Up);
+        Assert.Equal(360, rig.M.Countdown.Duration);
         // in Timer, Space is the timer's; in Stopwatch, the stopwatch's
         rig.Key(Avalonia.Input.Key.Space);
         Assert.Equal(TimerState.Running, rig.M.Countdown.State);

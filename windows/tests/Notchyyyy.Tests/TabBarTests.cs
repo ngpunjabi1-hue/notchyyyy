@@ -37,7 +37,7 @@ public class TabBarTests
             Stage = new NotchStage(M, Clock) { Width = W, Height = H };
             Stage.Pill.Close = () => { M.Expanded = false; M.Hovering = false; };
             Win = new Window { Width = W, Height = H, Content = new Grid { Background = new SolidColorBrush(Backdrop), Children = { Stage } } };
-            Win.KeyDown += (_, e) => { if (NotchKeys.Handle(M, () => { M.Expanded = false; }, e.Key, e.KeyModifiers)) e.Handled = true; };
+            NotchKeys.Attach(Win, M, () => { M.Expanded = false; });
             Win.Show();
             if (scale != 1) Win.SetRenderScaling(scale);
             Frame(0);

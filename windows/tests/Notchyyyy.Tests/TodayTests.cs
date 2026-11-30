@@ -144,7 +144,7 @@ public class TodayTests
             Win.SetRenderScaling(2);
             M.Tab = tab;
             // the shell's key handler (Esc, Ctrl+1…9, the Stopwatch's keys)
-            Win.KeyDown += (_, e) => { if (NotchKeys.Handle(M, () => M.Expanded = false, e.Key, e.KeyModifiers)) e.Handled = true; };
+            NotchKeys.Attach(Win, M, () => M.Expanded = false);
             if (open) { Clock.Now = 1.1; M.Expanded = true; }
             Run(2.2);
         }
