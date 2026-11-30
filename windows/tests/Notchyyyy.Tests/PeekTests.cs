@@ -269,3 +269,27 @@ public class PeekTests
         Assert.True(jumps.Skip(84).All(j => j < 0.02), "still moving after 0.7 s");
     }
 }
+
+/// The bubble's layer takes no clicks while no bubble shows: its hidden buttons sat over the open notch's top middle and
+/// swallowed clicks there until a first bubble had come and gone (found by the Character picker's first icon).
+public class PeekLayerTests
+{
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public void NoBubbleNoClicks()
+    {
+        var m = new NotchModel();
+        var clock = new Notchyyyy.Motion.ManualClock { Now = 1 };
+        var stage = new NotchStage(m, clock) { Width = 820, Height = 430 };
+        var win = new Avalonia.Controls.Window { Width = 820, Height = 430, Content = new Avalonia.Controls.Grid { Children = { stage } } };
+        win.Show();
+        clock.Now = 1.1; m.Expanded = true;
+        for (double t = 1.1; t < 2.4; t += 1 / 30.0) { clock.Now = t; stage.Update(t); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); }
+        foreach (var b in new[] { stage.Peek.LaterButton, stage.Peek.DrankButton })
+        {
+            var p = b.TranslatePoint(new Avalonia.Point(b.Bounds.Width / 2, 14), win)!.Value;
+            Assert.IsNotType<PeekButton>(win.InputHitTest(p));
+        }
+        win.Close();
+    }
+}
+

@@ -111,6 +111,20 @@ Voice notes (on-device Whisper, English and Hinglish), the Agent tab (Claude, Co
   a live blur of just the ear tips: blurring is linear, so together they're the blur of the whole outline (checked
   against a live blur of it, as the Mac draws it). Setup stays Sprout; "Cat in the notch", "Goal reached. The cat is
   thriving" and "Poke the cat, or pet it" follow the choice. `--character cat`, `--accent orange` for renders.
+- **The cloud (the Mac's 1.8)**: the third character, from the Mac's CloudParts: a flat-bottomed base with three
+  breathing puffs on top (swelling when lively, sinking when worn out, wobbling when dizzy, bouncing to music,
+  streaming back when running). It floats a little off the floor, leans half as much as a ball would, wears an oval
+  headphone band, and has a wider shadow. Its whole outline breathes, so its glow is blurred live at a third of the
+  resolution (checked against a full-resolution live blur); its shadow has its own sprite (stretching Sprout's 50-wide
+  one stretched its blur too). The picker's third icon is the cloud, fitted 1.2× larger as on the Mac.
+- **The ghost (the Mac's 1.8)**: the fourth character, from the Mac's GhostParts (approved by the user): a dome over
+  straight sides and a hem of three EQUAL scallops meeting in points; only a gentle sideways sway moves them (never
+  their size or depth; checked in every mood at many moments). It floats higher than the cloud and never lands; its
+  little arms rise with lively moods, wave when it cheers and hang when it's tired; a taller headphone band. Its glow
+  is blurred live like the cloud's. All four characters can be chosen. A saved character this version doesn't know
+  reads as Sprout without spoiling the rest of the settings.
+- **The notch's bubble layer took clicks while no bubble showed**: its hidden buttons sat over the open notch's top
+  middle until a first bubble had come and gone. It takes none now unless a bubble shows (found by the wider picker).
 - **The closed pill is 28 pt tall on Windows** (32 before; the open header stays 32), so it covers less of the
   browser tabs and title bars under it. The hover area is unchanged, so it's no harder to open.
 - **Raw Skia drawing applies the current opacity itself** (Sprout, the record, the colour field): without it the big

@@ -79,7 +79,12 @@ public static class SproutPainterReference
         // running: a quick step every half turn of the phase; music: a nod on the beat and a slow sway
         double phase = runPhase ?? t * 13;
         double step = Math.Abs(Math.Sin(phase)), beat = Math.Abs(Math.Sin(t * 6));
-        double lift = w.Happy * hop * 4 + w.Cheer * jump * 10 + w.Love * jump * 4 + w.Running * step * 6 + w.Music * beat * 2.2;
+        bool cloud = character == Character.Cloud;
+        bool ghost = character == Character.Ghost;
+        // a ghost floats higher still and never lands, only sinking lower when it dozes
+        double floating = cloud ? Math.Max(0, 1 - w.Sleepy - w.Tired) * (3 + Math.Sin(t * 1.6) * 1.5)
+                        : ghost ? (1 - 0.5 * Math.Min(1, w.Sleepy + w.Tired)) * (6 + Math.Sin(t * 1.4) * 2.5) : 0;
+        double lift = w.Happy * hop * 4 + w.Cheer * jump * 10 + w.Love * jump * 4 + w.Running * step * 6 + w.Music * beat * 2.2 + floating;
         double sy = 1 + w.Idle * Math.Sin(t * 2.1) * 0.015 + w.Sleepy * Math.Sin(t * 1.1) * 0.02 + w.Surprised * 0.04
                     + (w.Cheer + w.Love) * 0.06 * (jump - 0.4) - w.Running * 0.07 * (1 - step) - w.Music * 0.025 * (1 - beat)
                     + w.Petted * 0.035 * Math.Sin(t * 16) - w.Tired * (0.04 - Math.Sin(t * 1.3) * 0.012);
@@ -87,7 +92,8 @@ public static class SproutPainterReference
         double sx = 1 / Math.Max(sy, 0.6);
         // leaning toward the pointer, swaying when dizzy or to music, leaning into a run; all pivot on the floor
         double calm = 1 - w.Dizzy, sway = Math.Sin(t * 4.6), groove = Math.Sin(t * 3), nuzzle = Math.Sin(t * 8);
-        double angle = (gaze.X * 7 * calm * (1 - w.Running) + sway * 10 * w.Dizzy + groove * 6 * w.Music + 9 * w.Running + nuzzle * 5 * w.Petted) * Math.PI / 180;
+        double tip = cloud ? 0.5 : 1;
+        double angle = (gaze.X * 7 * calm * (1 - w.Running) + sway * 10 * w.Dizzy + groove * 6 * w.Music + 9 * w.Running + nuzzle * 5 * w.Petted) * tip * Math.PI / 180;
         double shift = gaze.X * 3.5 * calm + sway * 3 * w.Dizzy + groove * 1.5 * w.Music + 2 * w.Running;
         double f = FloorY;
         var body = Affine.Translate(-50, -f).Then(Affine.Scale(sx, sy)).Then(Affine.Rotate(angle))
@@ -100,6 +106,9 @@ public static class SproutPainterReference
         bool cat = character == Character.Cat;
         var parts = new CatParts(CatParts.Perk(w, pose.Hurt), w, t, phase, pose.Hurt);
         if (cat) outline = parts.Outline();
+        var puffs = new CloudParts(w, t, pose.Hurt);
+        if (cloud) outline = puffs.Outline();
+        if (ghost) outline = new GhostParts(w, t, pose.Hurt).Outline();
         outline.Transform(body.Sk);
         if (cat)
         {
@@ -119,7 +128,7 @@ public static class SproutPainterReference
             {
                 double u = (phase / (2 * Math.PI) * 0.9 + i / 3.0) % 1;
                 if (u < 0) u += 1;
-                double len = 8 + i % 2 * 5, x = 20 - u * 22;
+                double len = 8 + i % 2 * 5, x = (cloud ? 12 : 20) - u * 22;
                 double a = (u < 0.15 ? u / 0.15 : 1 - (u - 0.15) / 0.85) * w.Running;
                 using var paint = Fill(Op(pal.Rim, 0.85 * a));
                 c.DrawPath(Capsule(new SKPoint((float)(ox + x * k), (float)(oy + (ys[i] - lift) * k)), len * k, 3 * k), paint);
@@ -128,7 +137,7 @@ public static class SproutPainterReference
 
         if (drawShadow)
         {
-            double swd = 50 * sx * Math.Max(0.4, 1 - lift / 40);
+            double swd = (cloud ? 64 : ghost ? 46 : 50) * sx * Math.Max(0.4, 1 - lift / 40);
             using var paint = Fill(Op(pal.Core, 0.32), 3.5 * k);
             c.DrawOval(new SKRect((float)(ox + (50 + shift - swd / 2) * k), (float)(oy + (f - 3) * k),
                                   (float)(ox + (50 + shift + swd / 2) * k), (float)(oy + (f + 3) * k)), paint);
@@ -159,12 +168,15 @@ public static class SproutPainterReference
         c.ClipPath(outline, SKClipOperation.Intersect, true);
         using (var soft = Fill(new SKColor(255, 255, 255, 97), 6 * k))
         {
-            var o = P(26, 24);
+            var o = cloud ? P(36, 35) : P(26, 24);
             c.DrawOval(new SKRect(o.X, o.Y, (float)(o.X + 30 * k * sx), (float)(o.Y + 16 * k * sy)), soft);
         }
         c.Restore();
         using (var spec = Fill(new SKColor(255, 255, 255, 153)))
-            c.DrawPath(Capsule(cat ? P(34, 44) : P(31, 36), 4.4 * k, 11 * k, 32 + angle * 180 / Math.PI), spec);
+        {
+            var gp = cloud ? puffs.Gloss() : cat ? new SKPoint(34, 44) : new SKPoint(31, 36);
+            c.DrawPath(Capsule(P(gp.X, gp.Y), 4.4 * k, 11 * k, 32 + angle * 180 / Math.PI), spec);
+        }
         if (cat)
         {
             using (var inner = Fill(Op(Blush, 0.5)))
@@ -230,19 +242,19 @@ public static class SproutPainterReference
             var (ah, asat, ab) = Hsv.FromRgb(ac.R / 255.0, ac.G / 255.0, ac.B / 255.0);
             var deep = Hsv.ToSk(ah, Math.Min(1, asat * 1.05 + 0.1), ab * 0.42);
             var deeper = Hsv.ToSk(ah, Math.Min(1, asat * 1.1 + 0.1), ab * 0.28);
-            double r = Radius + 4.5;
+            double rx = cloud ? 42.5 : ghost ? 34 : Radius + 4.5, ry = cloud ? 35 : ghost ? 37.5 : Radius + 4.5, hcY = cloud ? 60 : ghost ? 52 : Center.Y;
             var band = new SKPath();
             for (int i = 0; i <= 32; i++)
             {
                 double th = Math.PI + i / 32.0 * Math.PI;
-                var p = Q(Center.X + Math.Cos(th) * r, Center.Y + Math.Sin(th) * r);
+                var p = Q(Center.X + Math.Cos(th) * rx, hcY + Math.Sin(th) * ry);
                 if (i == 0) band.MoveTo(p); else band.LineTo(p);
             }
             using (var bp = Stroke(deep, 4.6 * k)) c.DrawPath(band, bp);
             using (var hl = Stroke(new SKColor(255, 255, 255, 56), 1.2 * k)) c.DrawPath(band, hl);
             foreach (var side in new[] { -1.0, 1 })
             {
-                var cc = Q(Center.X + side * (Radius + 0.5), Center.Y + 2);
+                var cc = Q(Center.X + side * (cloud ? 42 : ghost ? 33.5 : Radius + 0.5), hcY + 2);
                 double tilt = angle * 180 / Math.PI;
                 using (var cup = new SKPaint { IsAntialias = true })
                 {
@@ -257,7 +269,7 @@ public static class SproutPainterReference
         }
 
         // signs above the head fade in and out with their mood
-        var top = P(50, Center.Y - Radius - (cat ? 7 : 0));
+        var top = P(50, Center.Y - Radius - (cat ? 7 : cloud ? -7 : 0));
         foreach (var (mood, a) in pose.Signs)
         {
             if (a <= 0.01) continue;

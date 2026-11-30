@@ -907,6 +907,40 @@ public static class WinSelfTest
                     picker = sh.Stage.Body.CurrentSettings?.CharacterPickerShown;
                     if (picker is not null)
                     {
+                        // the cloud first: chosen, then seen in the closed pill
+                        q = picker.TranslatePoint(picker.OptionCentre(2), sh.Window)!.Value;
+                        SetCursorPos(rc.L + Px(q.X), rc.T + Px(q.Y));
+                        await Wait(0.25);
+                        Click();
+                        await Wait(0.5);
+                        Check("clicking the cloud chooses it", Prefs.Shared.Character == Character.Cloud, $"{Prefs.Shared.Character}");
+                        Save(Capture(), Path.Combine(dir, $"{theme}-34-picker-cloud.png"));
+                        sh.Model.Pinned = false;
+                        Keys(0x1B);
+                        SetCursorPos(away.X, away.Y);
+                        await Wait(1.2);
+                        Save(Capture(), Path.Combine(dir, $"{theme}-35-pill-cloud.png"));
+                        // then the ghost
+                        sh.Model.Pinned = true;
+                        sh.Tracker.Expand();
+                        await Wait(1.2);
+                        picker = sh.Stage.Body.CurrentSettings?.CharacterPickerShown ?? picker;
+                        q = picker.TranslatePoint(picker.OptionCentre(3), sh.Window)!.Value;
+                        SetCursorPos(rc.L + Px(q.X), rc.T + Px(q.Y));
+                        await Wait(0.25);
+                        Click();
+                        await Wait(0.5);
+                        Check("clicking the ghost chooses it", Prefs.Shared.Character == Character.Ghost, $"{Prefs.Shared.Character}");
+                        Save(Capture(), Path.Combine(dir, $"{theme}-36-picker-ghost.png"));
+                        sh.Model.Pinned = false;
+                        Keys(0x1B);
+                        SetCursorPos(away.X, away.Y);
+                        await Wait(1.2);
+                        Save(Capture(), Path.Combine(dir, $"{theme}-37-pill-ghost.png"));
+                        sh.Model.Pinned = true;
+                        sh.Tracker.Expand();
+                        await Wait(1.2);
+                        picker = sh.Stage.Body.CurrentSettings?.CharacterPickerShown ?? picker;
                         q = picker.TranslatePoint(picker.OptionCentre(0), sh.Window)!.Value;
                         SetCursorPos(rc.L + Px(q.X), rc.T + Px(q.Y));
                         await Wait(0.25);

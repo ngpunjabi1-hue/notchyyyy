@@ -41,13 +41,21 @@ public enum HoverSpeed { Instant, Normal, Relaxed }
 
 public enum WaterInterval { M30 = 30, M45 = 45, M60 = 60, M90 = 90 }
 
-/// Who lives in the notch (the Mac's Character, 1.8). Only Sprout and the cat for now; the cloud and the ghost come later.
+/// Who lives in the notch (the Mac's Character, 1.8): Sprout, the cat, the cloud and the ghost.
 public enum Character { Sprout, Cat, Cloud, Ghost }
+
+/// Saved by name; a name this version doesn't know reads as Sprout instead of spoiling the whole settings file.
+public sealed class CharacterJson : System.Text.Json.Serialization.JsonConverter<Character>
+{
+    public override Character Read(ref System.Text.Json.Utf8JsonReader r, Type t, System.Text.Json.JsonSerializerOptions o) =>
+        r.TokenType == System.Text.Json.JsonTokenType.String && Enum.TryParse<Character>(r.GetString(), true, out var c) ? c : Character.Sprout;
+    public override void Write(System.Text.Json.Utf8JsonWriter w, Character v, System.Text.Json.JsonSerializerOptions o) => w.WriteStringValue(v.ToString());
+}
 
 public static class CharacterInfo
 {
     /// The ones that can be chosen today.
-    public static readonly Character[] Available = { Character.Sprout, Character.Cat };
+    public static readonly Character[] Available = { Character.Sprout, Character.Cat, Character.Cloud, Character.Ghost };
     /// "Sprout", "Cat", …
     public static string Title(this Character c) => c.ToString();
     /// "Sprout", "the cat", "the cloud", "the ghost".
@@ -90,7 +98,7 @@ public sealed class Prefs
     /// Sprout (or the chosen character) lives in the closed pill.
     public bool Buddy { get => _buddy; set => Set(ref _buddy, value); }
     /// Who lives in the notch (saved by name; one that can't be chosen yet reads as Sprout).
-    [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(CharacterJson))]
     public Character Character
     {
         get => _character;

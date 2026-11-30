@@ -29,7 +29,9 @@ public sealed class NotchStage : Panel
     private readonly Panel _barHost = new() { ClipToBounds = false };
     private readonly Panel _bodyHost = new() { ClipToBounds = false };
     // the peek bubble's content: poured in like the open body, inside the swollen closed shape
-    private readonly Panel _peekHost = new() { ClipToBounds = false };
+    // no clicks until a bubble shows: its hidden buttons (Later, Drank…) sat over the open notch's top middle and took
+    // clicks meant for it (found when Settings › Extras grew a wider Character picker)
+    private readonly Panel _peekHost = new() { ClipToBounds = false, IsHitTestVisible = false };
     private readonly PeekBubble _peekView;
     private readonly TweenValue _peekPour = new(1);
     private bool _peekShown;

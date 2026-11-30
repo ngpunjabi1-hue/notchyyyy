@@ -55,10 +55,12 @@ public class SproutFidelityTests
         }
     }
 
-    /// The cat too: its glow (the circle's, worked out once, plus a live blur of just the ear tips) against a live blur of
-    /// the whole eared outline, as the Mac draws it. Every mood, dark and light, with and without headphones.
-    [Fact]
-    public void TheCatLooksTheSameAsTheLiveBlurOriginal()
+    /// The cat and the cloud too: the cat's glow (the circle's, worked out once, plus a live blur of just the ear tips)
+    /// and the cloud's (its whole breathing outline blurred live at a third of the resolution) against a full-resolution
+    /// live blur of the outline, as the Mac draws it. Every mood, dark and light, with and without headphones.
+    [Theory]
+    [InlineData(Character.Cat)] [InlineData(Character.Cloud)] [InlineData(Character.Ghost)]
+    public void TheOthersLookTheSameAsTheLiveBlurOriginal(Character who)
     {
         var worst = (0.0, 0, 0, "");
         foreach (var light in new[] { false, true })
@@ -66,11 +68,11 @@ public class SproutFidelityTests
         foreach (var m in All)
         foreach (var t in new[] { 1.37, 2.9, 5.35 })      // 5.35: mid ear-flick
         {
-            var (mean, p99, max, a, b) = Compare(m, hp, light, t, character: Character.Cat);
+            var (mean, p99, max, a, b) = Compare(m, hp, light, t, character: who);
             if (max > worst.Item3) worst = (mean, p99, max, $"{m} light {light} hp {hp} t {t}");
-            Assert.True(mean <= 1 && p99 <= 4 && max <= 10, $"cat {m} (light {light}, headphones {hp}, t {t}): mean {mean:0.00}, p99 {p99}, max {max}");
+            Assert.True(mean <= 1 && p99 <= 4 && max <= 10, $"{who} {m} (light {light}, headphones {hp}, t {t}): mean {mean:0.00}, p99 {p99}, max {max}");
         }
-        var dir = Path.Combine(Environment.GetEnvironmentVariable("NOTCHYYYY_FRAMES") ?? Path.GetTempPath(), "cat");
+        var dir = Path.Combine(Environment.GetEnvironmentVariable("NOTCHYYYY_FRAMES") ?? Path.GetTempPath(), who.ToString().ToLowerInvariant());
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, "fidelity.txt"), $"worst: {worst.Item4}: mean {worst.Item1:0.00}, p99 {worst.Item2}, max {worst.Item3}");
     }

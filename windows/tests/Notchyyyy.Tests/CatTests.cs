@@ -199,10 +199,14 @@ public class CatTests
             p.Character = Character.Cat;
             Assert.Contains("\"Character\": \"Cat\"", File.ReadAllText(file));
             Assert.Equal(Character.Cat, Prefs.Load(file).Character);
-            p.Character = Character.Ghost;                 // not available yet: Sprout
-            Assert.Equal(Character.Sprout, p.Character);
-            File.WriteAllText(file, File.ReadAllText(file).Replace("\"Sprout\"", "\"Cloud\""));
-            Assert.Equal(Character.Sprout, Prefs.Load(file).Character);   // a saved one that can't be chosen yet reads as Sprout
+            p.Character = Character.Ghost;
+            Assert.Equal(Character.Ghost, Prefs.Load(file).Character);
+            // a name this version doesn't know reads as Sprout, and the rest of the settings survive
+            p.UserName = "Robin";
+            File.WriteAllText(file, File.ReadAllText(file).Replace("\"Ghost\"", "\"Dragon\""));
+            var back = Prefs.Load(file);
+            Assert.Equal(Character.Sprout, back.Character);
+            Assert.Equal("Robin", back.UserName);
             p.Character = Character.Cat; p.Reset();
             Assert.Equal(Character.Sprout, p.Character);
         }
@@ -210,7 +214,9 @@ public class CatTests
         Assert.Equal("Sprout", Character.Sprout.Called());
         Assert.Equal("the cat", Character.Cat.Called());
         Assert.Equal("The cat", Character.Cat.CalledCap());
-        Assert.Equal(new[] { Character.Sprout, Character.Cat }, CharacterInfo.Available);
+        Assert.Equal(new[] { Character.Sprout, Character.Cat, Character.Cloud, Character.Ghost }, CharacterInfo.Available);
+        Assert.Equal("The ghost", Character.Ghost.CalledCap());
+        Assert.Equal("the cloud", Character.Cloud.Called());
     }
 
     // ---------------- in the app ----------------

@@ -67,13 +67,18 @@ public static class SproutPainter
         return (pos, amt);
     }
 
-    private enum Soft { Shadow, Highlight, Blush }
+    /// WideShadow: the cloud's (64 wide); stretching Sprout's 50-wide one would stretch its blur too.
+    private enum Soft { Shadow, Highlight, Blush, WideShadow, NarrowShadow }
     private static readonly Dictionary<(Soft, int), SKImage> Sprites = new();
 
     /// An ellipse (in design units) blurred once into an alpha image at <paramref name="ppu"/> pixels per unit.
     private static (SKImage Image, double W, double H, double Sigma) Sprite(Soft kind, double ppu)
     {
-        var (w, h, sg) = kind switch { Soft.Shadow => (50.0, 6.0, ShadowSigma), Soft.Highlight => (30.0, 16.0, HighlightSigma), _ => (11.0, 5.0, BlushSigma) };
+        var (w, h, sg) = kind switch
+        {
+            Soft.Shadow => (50.0, 6.0, ShadowSigma), Soft.WideShadow => (64.0, 6.0, ShadowSigma), Soft.NarrowShadow => (46.0, 6.0, ShadowSigma),
+            Soft.Highlight => (30.0, 16.0, HighlightSigma), _ => (11.0, 5.0, BlushSigma),
+        };
         int q = (int)Math.Round(ppu * 8);
         if (!Sprites.TryGetValue((kind, q), out var img))
         {
@@ -96,7 +101,7 @@ public static class SproutPainter
     public static void Warm(double boxSize, double scale)
     {
         double ppu = boxSize * 1.3 * 0.77 / 100 * scale;
-        foreach (var kind in new[] { Soft.Shadow, Soft.Highlight, Soft.Blush }) Sprite(kind, ppu);
+        foreach (var kind in new[] { Soft.Shadow, Soft.Highlight, Soft.Blush, Soft.WideShadow, Soft.NarrowShadow }) Sprite(kind, ppu);
         _ = Glow.Pos.Length;
     }
 
@@ -167,7 +172,13 @@ public static class SproutPainter
         // running: a quick step every half turn of the phase; music: a nod on the beat and a slow sway
         double phase = runPhase ?? t * 13;
         double step = Math.Abs(Math.Sin(phase)), beat = Math.Abs(Math.Sin(t * 6));
-        double lift = w.Happy * hop * 4 + w.Cheer * jump * 10 + w.Love * jump * 4 + w.Running * step * 6 + w.Music * beat * 2.2;
+        bool cloud = character == Character.Cloud;
+        // a cloud floats a little off the floor and drifts up and down, settling only when it naps or is worn out
+        bool ghost = character == Character.Ghost;
+        // a ghost floats higher still and never lands, only sinking lower when it dozes
+        double floating = cloud ? Math.Max(0, 1 - w.Sleepy - w.Tired) * (3 + Math.Sin(t * 1.6) * 1.5)
+                        : ghost ? (1 - 0.5 * Math.Min(1, w.Sleepy + w.Tired)) * (6 + Math.Sin(t * 1.4) * 2.5) : 0;
+        double lift = w.Happy * hop * 4 + w.Cheer * jump * 10 + w.Love * jump * 4 + w.Running * step * 6 + w.Music * beat * 2.2 + floating;
         double sy = 1 + w.Idle * Math.Sin(t * 2.1) * 0.015 + w.Sleepy * Math.Sin(t * 1.1) * 0.02 + w.Surprised * 0.04
                     + (w.Cheer + w.Love) * 0.06 * (jump - 0.4) - w.Running * 0.07 * (1 - step) - w.Music * 0.025 * (1 - beat)
                     + w.Petted * 0.035 * Math.Sin(t * 16) - w.Tired * (0.04 - Math.Sin(t * 1.3) * 0.012);   // a happy squish; a slow, sagging breath
@@ -175,7 +186,9 @@ public static class SproutPainter
         double sx = 1 / Math.Max(sy, 0.6);
         // leaning toward the pointer, swaying when dizzy or to music, leaning into a run; all pivot on the floor
         double calm = 1 - w.Dizzy, sway = Math.Sin(t * 4.6), groove = Math.Sin(t * 3), nuzzle = Math.Sin(t * 8);
-        double angle = (gaze.X * 7 * calm * (1 - w.Running) + sway * 10 * w.Dizzy + groove * 6 * w.Music + 9 * w.Running + nuzzle * 5 * w.Petted) * Math.PI / 180;
+        // a wide, flat-bottomed cloud tips like a box if it leans as far as a ball, so it leans about half as much
+        double tip = cloud ? 0.5 : 1;
+        double angle = (gaze.X * 7 * calm * (1 - w.Running) + sway * 10 * w.Dizzy + groove * 6 * w.Music + 9 * w.Running + nuzzle * 5 * w.Petted) * tip * Math.PI / 180;
         double shift = gaze.X * 3.5 * calm + sway * 3 * w.Dizzy + groove * 1.5 * w.Music + 2 * w.Running;
         double f = FloorY;
         var body = Affine.Translate(-50, -f).Then(Affine.Scale(sx, sy)).Then(Affine.Rotate(angle))
@@ -190,6 +203,10 @@ public static class SproutPainter
         var parts = new CatParts(CatParts.Perk(w, pose.Hurt), w, t, phase, pose.Hurt);
         SKPath? catOutline = cat ? parts.Outline() : null;
         if (catOutline is not null) outline = new SKPath(catOutline);
+        // the cloud (the Mac's 1.8): a flat-bottomed base with breathing puffs on top
+        var puffs = new CloudParts(w, t, pose.Hurt);
+        SKPath? liveOutline = cloud ? puffs.Outline() : ghost ? new GhostParts(w, t, pose.Hurt).Outline() : null;   // the ghost (1.8) too: its hem sways
+        if (liveOutline is not null) outline = new SKPath(liveOutline);
         outline.Transform(body.Sk);
 
         // the cat's tail, behind everything: a soft glow along it, then the tail itself, amber into the rim
@@ -215,7 +232,7 @@ public static class SproutPainter
             {
                 double u = (phase / (2 * Math.PI) * 0.9 + i / 3.0) % 1;
                 if (u < 0) u += 1;
-                double len = 8 + i % 2 * 5, x = 20 - u * 22;
+                double len = 8 + i % 2 * 5, x = (cloud ? 12 : 20) - u * 22;
                 double a = (u < 0.15 ? u / 0.15 : 1 - (u - 0.15) / 0.85) * w.Running;
                 using var paint = Fill(Op(pal.Rim, 0.85 * a));
                 c.DrawPath(Capsule(new SKPoint((float)(ox + x * k), (float)(oy + (ys[i] - lift) * k)), len * k, 3 * k), paint);
@@ -225,14 +242,23 @@ public static class SproutPainter
         double ppu = k * deviceScale;
         if (drawShadow)
         {
-            double swd = 50 * sx * Math.Max(0.4, 1 - lift / 40);
-            DrawSoft(c, Soft.Shadow, new SKRect((float)(ox + (50 + shift - swd / 2) * k), (float)(oy + (f - 3) * k),
+            double swd = (cloud ? 64 : ghost ? 46 : 50) * sx * Math.Max(0.4, 1 - lift / 40);
+            DrawSoft(c, cloud ? Soft.WideShadow : ghost ? Soft.NarrowShadow : Soft.Shadow, new SKRect((float)(ox + (50 + shift - swd / 2) * k), (float)(oy + (f - 3) * k),
                                                 (float)(ox + (50 + shift + swd / 2) * k), (float)(oy + (f + 3) * k)), Op(pal.Core, 0.32), ppu);
         }
 
         // the glow: the outline blurred with σ = 7, drawn as its pre-computed profile in the body's own space
         double glowA = (0.5 - 0.2 * w.Sleepy) * (isLight ? 0.7 : 1), outer = Radius + 3 * GlowSigma;
-        using (var glow = new SKPaint { IsAntialias = true })
+        if (liveOutline is not null)
+        {
+            // the cloud's whole outline breathes (and the ghost's hem sways), so its glow is blurred live, at a third of the resolution (a σ 7 blur
+            // is so soft that nothing is lost), in the body's own space
+            c.Save();
+            c.Concat(body.Sk);
+            BlurredFill(c, liveOutline, Op(pal.Rim, glowA), GlowSigma, k * deviceScale);
+            c.Restore();
+        }
+        else using (var glow = new SKPaint { IsAntialias = true })
         {
             glow.Shader = SKShader.CreateRadialGradient(new SKPoint((float)Center.X, (float)Center.Y), (float)outer,
                 Glow.Amount.Select(a => Op(pal.Rim, glowA * a)).ToArray(), Glow.Pos, SKShaderTileMode.Clamp);
@@ -276,12 +302,15 @@ public static class SproutPainter
         c.Save();
         c.ClipPath(outline, SKClipOperation.Intersect, true);
         {
-            var o = P(26, 24);
+            var o = cloud ? P(36, 35) : P(26, 24);
             DrawSoft(c, Soft.Highlight, new SKRect(o.X, o.Y, (float)(o.X + 30 * k * sx), (float)(o.Y + 16 * k * sy)), new SKColor(255, 255, 255, 97), ppu);
         }
         c.Restore();
         using (var spec = Fill(new SKColor(255, 255, 255, 153)))
-            c.DrawPath(Capsule(cat ? P(34, 44) : P(31, 36), 4.4 * k, 11 * k, 32 + angle * 180 / Math.PI), spec);   // the cat's clears its left ear
+        {
+            var gp = cloud ? puffs.Gloss() : cat ? new SKPoint(34, 44) : new SKPoint(31, 36);   // the cat's clears its left ear; the cloud's rides its top puff
+            c.DrawPath(Capsule(P(gp.X, gp.Y), 4.4 * k, 11 * k, 32 + angle * 180 / Math.PI), spec);
+        }
 
         if (cat)
         {
@@ -348,19 +377,21 @@ public static class SproutPainter
             var (ah, asat, ab) = Hsv.FromRgb(ac.R / 255.0, ac.G / 255.0, ac.B / 255.0);
             var deep = Op(Hsv.ToSk(ah, Math.Min(1, asat * 1.05 + 0.1), ab * 0.42), ha);
             var deeper = Op(Hsv.ToSk(ah, Math.Min(1, asat * 1.1 + 0.1), ab * 0.28), ha);
-            double r = Radius + 4.5;
+            // a round head takes a round band; the wider cloud an oval one that clears its top puff
+            // …and the ghost a taller one for its dome
+            double rx = cloud ? 42.5 : ghost ? 34 : Radius + 4.5, ry = cloud ? 35 : ghost ? 37.5 : Radius + 4.5, hcY = cloud ? 60 : ghost ? 52 : Center.Y;
             var band = new SKPath();
             for (int i = 0; i <= 32; i++)
             {
                 double th = Math.PI + i / 32.0 * Math.PI;
-                var p = Q(Center.X + Math.Cos(th) * r, Center.Y + Math.Sin(th) * r);
+                var p = Q(Center.X + Math.Cos(th) * rx, hcY + Math.Sin(th) * ry);
                 if (i == 0) band.MoveTo(p); else band.LineTo(p);
             }
             using (var bp = Stroke(deep, 4.6 * k)) c.DrawPath(band, bp);
             using (var hl = Stroke(Op(new SKColor(255, 255, 255, 56), ha), 1.2 * k)) c.DrawPath(band, hl);
             foreach (var side in new[] { -1.0, 1 })
             {
-                var cc = Q(Center.X + side * (Radius + 0.5), Center.Y + 2);
+                var cc = Q(Center.X + side * (cloud ? 42 : ghost ? 33.5 : Radius + 0.5), hcY + 2);
                 double tilt = angle * 180 / Math.PI;
                 using (var cup = new SKPaint { IsAntialias = true })
                 {
@@ -374,7 +405,7 @@ public static class SproutPainter
         }
 
         // signs above the head fade in and out with their mood (7 higher over the cat's ears)
-        var top = P(50, Center.Y - Radius - (cat ? 7 : 0));
+        var top = P(50, Center.Y - Radius - (cat ? 7 : cloud ? -7 : 0));
         foreach (var (mood, a) in pose.Signs)
         {
             if (a <= 0.01) continue;
@@ -450,6 +481,36 @@ public static class SproutPainter
                 break;
             }
         }
+    }
+
+    [ThreadStatic] private static SKSurface? _blurSurface;
+    [ThreadStatic] private static int _blurW, _blurH;
+
+    /// <paramref name="shape"/> (design units, drawn in the canvas's current space) filled and blurred with σ =
+    /// <paramref name="sigma"/>, rendered at a third of <paramref name="ppu"/> pixels per unit into a reused buffer.
+    public static void BlurredFill(SKCanvas c, SKPath shape, SKColor color, double sigma, double ppu)
+    {
+        var b = shape.TightBounds;
+        float m = (float)(3 * sigma);
+        var r = new SKRect(b.Left - m, b.Top - m, b.Right + m, b.Bottom + m);
+        double s = Math.Max(0.35, ppu / 3);
+        int pw = Math.Max(1, (int)Math.Ceiling(r.Width * s)), ph = Math.Max(1, (int)Math.Ceiling(r.Height * s));
+        if (_blurSurface is null || _blurW < pw || _blurH < ph)
+        {
+            _blurSurface?.Dispose();
+            _blurW = Math.Max(pw, _blurW); _blurH = Math.Max(ph, _blurH);
+            _blurSurface = SKSurface.Create(new SKImageInfo(_blurW, _blurH, SKColorType.Alpha8, SKAlphaType.Premul));
+        }
+        var cv = _blurSurface.Canvas;
+        cv.Clear(SKColors.Transparent);
+        cv.Save();
+        cv.Scale((float)s);
+        cv.Translate(-r.Left, -r.Top);
+        using (var paint = Fill(SKColors.White, sigma)) cv.DrawPath(shape, paint);
+        cv.Restore();
+        using var img = _blurSurface.Snapshot(new SKRectI(0, 0, pw, ph));
+        using var tint = new SKPaint { Color = color, IsAntialias = true };
+        c.DrawImage(img, new SKRect(r.Left, r.Top, (float)(r.Left + pw / s), (float)(r.Top + ph / s)), Smooth, tint);
     }
 
     /// Low battery: a pale wash over the body, white at the centre to a light grey at the rim.

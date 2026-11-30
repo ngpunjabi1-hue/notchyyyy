@@ -145,7 +145,7 @@ public sealed class Segmented<T> : SpringControl where T : notnull
 
 /// <summary>
 /// The Character picker (the Mac's 1.8): icons only, no names and no tooltip (the user was clear), each a flat 15 pt
-/// silhouette (a circle for Sprout, the cat's head) in a 34 × 26 segment, in the accent when chosen and muted
+/// silhouette (a circle for Sprout, the cat's head, a cloud, a ghost) in a 34 × 26 segment, in the accent when chosen and muted
 /// otherwise. The same well and sliding raised chip as <see cref="Segmented{T}"/>. Screen readers get the names.
 /// </summary>
 public sealed class CharacterPicker : SpringControl
@@ -195,9 +195,24 @@ public sealed class CharacterPicker : SpringControl
     public static void DrawIcon(DrawingContext ctx, Character c, Point at, double size, Color color)
     {
         var brush = new SolidColorBrush(color);
-        if (c != Character.Cat) { ctx.DrawEllipse(brush, null, at, size / 2, size / 2); return; }
-        var g = CatHead(size, at);
-        ctx.DrawGeometry(brush, null, g);
+        if (c == Character.Cat) ctx.DrawGeometry(brush, null, CatHead(size, at));
+        else if (c == Character.Cloud) ctx.DrawGeometry(brush, null, Fitted(new Sprout.CloudParts(default, 0, 0).Outline(), size, at, 1.2));
+        else if (c == Character.Ghost) ctx.DrawGeometry(brush, null, Fitted(new Sprout.GhostParts(default, 0, 0).Outline(), size, at));
+        else ctx.DrawEllipse(brush, null, at, size / 2, size / 2);
+    }
+
+    /// A design-space shape fitted into a <paramref name="size"/> square keeping its proportions, times
+    /// <paramref name="extra"/> (the Mac's CharacterGlyph: the wide, low cloud gets 1.2 to look as big as the round ones).
+    private static Geometry Fitted(SkiaSharp.SKPath o, double size, Point at, double extra = 1)
+    {
+        var b = o.TightBounds;
+        double f = Math.Min(size / b.Width, size / b.Height) * extra;
+        var m = SkiaSharp.SKMatrix.CreateTranslation(-b.MidX, -b.MidY).PostConcat(SkiaSharp.SKMatrix.CreateScale((float)f, (float)f))
+            .PostConcat(SkiaSharp.SKMatrix.CreateTranslation((float)at.X, (float)at.Y));
+        o.Transform(m);
+        var g = Geometry.Parse(o.ToSvgPathData());
+        o.Dispose();
+        return g;
     }
 
     /// The cat's head outline (ears a little perked, no flick), scaled to fit a <paramref name="size"/> square, centred.
