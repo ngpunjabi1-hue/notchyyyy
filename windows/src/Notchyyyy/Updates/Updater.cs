@@ -25,10 +25,12 @@ public sealed class Updater
 
     private readonly UpdateManager? _um;
     private readonly string? _log = Debug.Value("--update-log");
+    private Task<string?>? _checking;
+    /// Why updates are off on this copy (null when they're on).
+    public string? Off { get; private set; }
     private UpdateInfo? _ready;
     private DateTime _lastCheck = DateTime.MinValue;
     private int _quiet;
-    private bool _busy;
 
     /// Asked before installing in the background: true when nobody is using the notch.
     public Func<bool> IsIdle { get; set; } = () => true;
@@ -40,7 +42,14 @@ public sealed class Updater
     {
         // `--update-feed DIR` (tests: a local folder of releases) wins over the feed built into a release
         string? feed = Debug.Value("--update-feed") ?? BuiltInFeed;
-        if (string.IsNullOrWhiteSpace(feed) || Debug.Sample || Debug.Has("--perf")) return;
+        if (Debug.Sample || Debug.Has("--perf")) { Off = "Updates are off in this preview"; return; }
+        if (string.IsNullOrWhiteSpace(feed))
+        {
+            // a test build (from CI) knows no release to update from
+            Off = "This test copy doesn't update itself: install Notchyyyy from its download page";
+            Log("no update feed built in (a test build): updates are off");
+            return;
+        }
         try
         {
             // a web address (the win-latest tag's download folder) or a local folder (tests): Velopack reads
@@ -50,9 +59,9 @@ public sealed class Updater
                 : new SimpleFileSource(new DirectoryInfo(feed));
             var um = new UpdateManager(source);
             if (um.IsInstalled) _um = um;
-            else Log("not installed (running from a build folder): updates are off");
+            else { Off = "Updates arrive once Notchyyyy is installed"; Log("not installed (running from a build folder): updates are off"); }
         }
-        catch (Exception e) { Log($"updates unavailable: {e.Message}"); }
+        catch (Exception e) { Off = "Updates aren't available on this copy"; Log($"updates unavailable: {e}"); }
     }
 
     /// The feed a release was built with (empty until there's a release).
@@ -84,38 +93,50 @@ public sealed class Updater
     /// last unless <paramref name="force"/>).
     private async Task CheckQuietly(string reason, bool force)
     {
-        if (_um is null || _busy || _ready is not null || !Prefs.Shared.AutoUpdate) return;
+        if (_um is null || _checking is not null || _ready is not null || !Prefs.Shared.AutoUpdate) return;
         if (!force && DateTime.UtcNow - _lastCheck < TimeSpan.FromMinutes(20)) return;
-        await CheckAndDownload(reason);
+        await Check(reason);
     }
 
-    /// Settings › Check for Updates: look now; a found update downloads, then installs right away.
+    /// Settings › Check for Updates: look now (or join the look already running); a found update downloads, then
+    /// installs right away. Says what really happened: a failed look never reads as "up to date".
     public async Task<string> CheckNow()
     {
-        if (_um is null) return "Updates arrive once Notchyyyy is installed";
+        if (_um is null) return Off ?? "Updates aren't available on this copy";
         if (_ready is not null) { InstallNow(); return $"Installing {Available}…"; }
-        await CheckAndDownload("asked");
+        var failed = await Check("asked");
         if (_ready is not null) { InstallNow(); return $"Installing {Available}…"; }
-        return "You're up to date";
+        return failed is null ? "You're up to date" : "Couldn't check for updates";
     }
 
-    private async Task CheckAndDownload(string reason)
+    /// One look at a time: a second caller waits for the look already running. Returns why it failed (null: fine).
+    private Task<string?> Check(string reason)
     {
-        if (_um is null || _busy) return;
-        _busy = true;
+        if (_checking is { } running) return running;
+        var task = CheckAndDownload(reason);
+        _checking = task;
+        task.ContinueWith(_ => Dispatcher.UIThread.Post(() => { if (ReferenceEquals(_checking, task)) _checking = null; }));
+        return task;
+    }
+
+    /// Runs on the UI thread between awaits, so what it finds is set before its caller reads it.
+    private async Task<string?> CheckAndDownload(string reason)
+    {
+        if (_um is null) return "off";
         _lastCheck = DateTime.UtcNow;
         try
         {
-            Log($"checking ({reason})");
-            var info = await _um.CheckForUpdatesAsync().ConfigureAwait(false);
-            if (info is null) { Log("up to date"); Dispatcher.UIThread.Post(() => Changed?.Invoke("Checked")); return; }
+            Log($"checking ({reason}) at {Debug.Value("--update-feed") ?? BuiltInFeed}");
+            var info = await _um.CheckForUpdatesAsync();
+            if (info is null) { Log($"up to date ({CurrentVersion})"); Changed?.Invoke("Checked"); return null; }
             Log($"found {info.TargetFullRelease.Version}; downloading");
-            await _um.DownloadUpdatesAsync(info).ConfigureAwait(false);
+            await _um.DownloadUpdatesAsync(info);
             Log($"downloaded {info.TargetFullRelease.Version}; waiting for the notch to be idle");
-            Dispatcher.UIThread.Post(() => { _ready = info; _quiet = 0; Changed?.Invoke("Available"); });
+            _ready = info; _quiet = 0;
+            Changed?.Invoke("Available");
+            return null;
         }
-        catch (Exception e) { Log($"update check failed: {e.Message}"); }
-        finally { _busy = false; }
+        catch (Exception e) { Log($"update check failed: {e}"); return e.Message; }
     }
 
     /// Installs once the notch has been left alone for 15 seconds in a row (checked every 5 s).
@@ -137,11 +158,22 @@ public sealed class Updater
         _um.ApplyUpdatesAndRestart(info.TargetFullRelease, restart);
     }
 
+    /// The update log: `--update-log FILE` for tests; otherwise %LOCALAPPDATA%\Notchyyyy\update.log on an installed copy
+    /// (kept short), so a failure can be looked into on any machine.
+    private static readonly string? Kept = OperatingSystem.IsWindows()
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Notchyyyy", "update.log") : null;
+
     private void Log(string line)
     {
         Debug.Log("update: " + line);
-        if (_log is null) return;
-        try { File.AppendAllText(_log, $"{DateTime.Now:HH:mm:ss} {line}{Environment.NewLine}"); } catch { }
+        var file = _log ?? (_um is not null || Off is not null ? Kept : null);
+        if (file is null) return;
+        try
+        {
+            if (_log is null && File.Exists(file) && new FileInfo(file).Length > 256 * 1024) File.Delete(file);
+            File.AppendAllText(file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {line}{Environment.NewLine}");
+        }
+        catch { }
     }
 
     // ---- install and uninstall hooks (run before anything else, in Program.Main) ----

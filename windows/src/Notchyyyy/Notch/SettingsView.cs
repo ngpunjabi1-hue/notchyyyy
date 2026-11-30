@@ -209,7 +209,7 @@ public sealed class SettingsView : Grid
             check.SetTitle(said, IconKind.Download);
             Avalonia.Threading.DispatcherTimer.RunOnce(() => check.SetTitle("Check for Updates", IconKind.Download), TimeSpan.FromSeconds(3));
         }) { Enabled = updater?.Enabled == true };
-        ToolTip.SetTip(check, updater?.Enabled == true ? "Updates also install by themselves while the notch is idle" : "Updates arrive once Notchyyyy is installed");
+        ToolTip.SetTip(check, updater?.Enabled == true ? "Updates also install by themselves while the notch is idle" : updater?.Off ?? "Updates arrive once Notchyyyy is installed");
         DockPanel.SetDock(check, Dock.Right);
         identity.Children.Add(check);
         identity.Children.Add(new StackPanel
