@@ -45,6 +45,8 @@ public class SproutView : Control, Avalonia.Rendering.ICustomHitTest
     public double Fps { get; set; } = 60;
     /// Test flags --sprout-fps / --mini-fps override the rate.
     public double? FpsOverride { get; set; }
+    /// Who to draw (null: the one chosen in Settings; tests and the mood sheet set it).
+    public Character? Character { get; set; }
     /// Pokes and hover (the big Sprout on Home); off for the little one.
     public bool Interactive { get; set; }
     /// How far down (0…1 of its box) Sprout answers the pointer: less when part of it is hidden below an edge.
@@ -106,7 +108,13 @@ public class SproutView : Control, Avalonia.Rendering.ICustomHitTest
     public bool HitTest(Point p) => Interactive
         && p.X >= BoxSize * 0.15 && p.X <= BoxSize * 0.85 && p.Y >= BoxSize * 0.22 && p.Y <= BoxSize * HitDepth;
 
-    protected override void OnPointerEntered(PointerEventArgs e) { base.OnPointerEntered(e); if (Interactive) _hover = true; }
+    protected override void OnPointerEntered(PointerEventArgs e)
+    {
+        base.OnPointerEntered(e);
+        if (!Interactive) return;
+        _hover = true;
+        ToolTip.SetTip(this, $"Poke {(Character ?? Prefs.Shared.Character).Called()}, or pet it");   // the Mac's help, by name
+    }
     protected override void OnPointerExited(PointerEventArgs e) { base.OnPointerExited(e); _hover = false; _pet.Lift(); }
     protected override void OnPointerMoved(PointerEventArgs e)
     {
@@ -204,7 +212,7 @@ public class SproutView : Control, Avalonia.Rendering.ICustomHitTest
             using var fade = opacity < 0.998 ? new SKPaint { Color = SKColors.White.WithAlpha((byte)Math.Round(opacity * 255)) } : null;
             if (fade is not null) l.SkCanvas.SaveLayer(fade);
             l.SkCanvas.Save();
-            SproutPainter.Draw(l.SkCanvas, rect, pose, t, gaze, squish, true, hp, phase, Prefs.Shared.Accent, LT.Light, v._scale);
+            SproutPainter.Draw(l.SkCanvas, rect, pose, t, gaze, squish, true, hp, phase, Prefs.Shared.Accent, LT.Light, v._scale, v.Character ?? Prefs.Shared.Character);
             l.SkCanvas.Restore();
             if (fade is not null) l.SkCanvas.Restore();
             Painted?.Invoke(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds, rect.Width);

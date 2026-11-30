@@ -143,6 +143,76 @@ public sealed class Segmented<T> : SpringControl where T : notnull
     }
 }
 
+/// <summary>
+/// The Character picker (the Mac's 1.8): icons only, no names and no tooltip (the user was clear), each a flat 15 pt
+/// silhouette (a circle for Sprout, the cat's head) in a 34 × 26 segment, in the accent when chosen and muted
+/// otherwise. The same well and sliding raised chip as <see cref="Segmented{T}"/>. Screen readers get the names.
+/// </summary>
+public sealed class CharacterPicker : SpringControl
+{
+    private readonly Character[] _options = CharacterInfo.Available;
+    private readonly Func<Character> _get;
+    private readonly Action<Character> _set;
+    private readonly SpringValue _x;
+    private const double SegW = 34, SegH = 26, Pad = 3, Gap = 2;
+
+    public CharacterPicker(IClock clock, Func<Character> get, Action<Character> set) : base(clock)
+    {
+        _get = get; _set = set;
+        _x = Spring(X(Index()), 0.01);
+        Width = Pad * 2 + _options.Length * SegW + (_options.Length - 1) * Gap; Height = SegH + Pad * 2;
+        Cursor = new Cursor(StandardCursorType.Hand);
+        VerticalAlignment = VerticalAlignment.Center;
+        Avalonia.Automation.AutomationProperties.SetName(this, "Character: " + get().Title());
+    }
+    private int Index() => Math.Max(0, Array.IndexOf(_options, _get()));
+    private static double X(int i) => Pad + i * (SegW + Gap);
+    public Point OptionCentre(int i) => new(X(i) + SegW / 2, Pad + SegH / 2);
+    public void Choose(int i)
+    {
+        _set(_options[i]);
+        Avalonia.Automation.AutomationProperties.SetName(this, "Character: " + _options[i].Title());
+        Go(_x, X(i), LT.Snappy);
+    }
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        var p = e.GetPosition(this);
+        for (int i = 0; i < _options.Length; i++) if (p.X >= X(i) && p.X <= X(i) + SegW) { Choose(i); return; }
+    }
+
+    public override void Render(DrawingContext ctx)
+    {
+        ctx.DrawRectangle(new SolidColorBrush(LT.Wash.WithOpacity(0.05)), null, new Rect(Bounds.Size), 8, 8);
+        var chip = new Rect(_x.Value(Now), Pad, SegW, SegH);
+        ctx.DrawRectangle(new SolidColorBrush(LT.SurfaceHi), new Pen(new SolidColorBrush(LT.Border), 1), chip.Deflate(0.5), 6, 6);
+        int sel = Index();
+        for (int i = 0; i < _options.Length; i++)
+            DrawIcon(ctx, _options[i], new Point(X(i) + SegW / 2, Pad + SegH / 2), 15, i == sel ? LT.AccentColor : LT.Muted);
+    }
+
+    /// A flat silhouette of <paramref name="c"/> fitting a <paramref name="size"/>-pt square centred on <paramref name="at"/>.
+    public static void DrawIcon(DrawingContext ctx, Character c, Point at, double size, Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        if (c != Character.Cat) { ctx.DrawEllipse(brush, null, at, size / 2, size / 2); return; }
+        var g = CatHead(size, at);
+        ctx.DrawGeometry(brush, null, g);
+    }
+
+    /// The cat's head outline (ears a little perked, no flick), scaled to fit a <paramref name="size"/> square, centred.
+    public static Geometry CatHead(double size, Point at)
+    {
+        using var o = new Sprout.CatParts(0.3, default, 1, 0, 0).Outline();
+        var b = o.TightBounds;
+        double f = size / Math.Max(b.Width, b.Height);
+        var m = SkiaSharp.SKMatrix.CreateTranslation(-b.MidX, -b.MidY).PostConcat(SkiaSharp.SKMatrix.CreateScale((float)f, (float)f))
+            .PostConcat(SkiaSharp.SKMatrix.CreateTranslation((float)at.X, (float)at.Y));
+        o.Transform(m);
+        return Geometry.Parse(o.ToSvgPathData());
+    }
+}
+
 /// The Mac's accent swatches: eight 16 pt dots; the chosen one gets a ring; hovered ones swell a little.
 public sealed class Swatches : SpringControl
 {

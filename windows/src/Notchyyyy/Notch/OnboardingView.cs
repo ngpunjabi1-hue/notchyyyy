@@ -47,6 +47,7 @@ public sealed class OnboardingView : Canvas
         _sprout = new SproutView(clock, HomeView.SproutSize)
         {
             Interactive = true, HitDepth = 0.74,
+            Character = global::Notchyyyy.Theme.Character.Sprout,   // setup is always Sprout (the character is picked after)
             // read on the render thread: only the field, worked out on the UI thread (reading the name box from
             // the render thread threw, and Sprout wasn't drawn on the first page — seen on Windows)
             Source = t => (_mood, HomeView.HomeGaze, false, 1),

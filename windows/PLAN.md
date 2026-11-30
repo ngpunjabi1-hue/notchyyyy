@@ -104,6 +104,13 @@ Voice notes (on-device Whisper, English and Hinglish), the Agent tab (Claude, Co
   the closed pill's Sprout sleeps (away, or at night) a soft "Zz" breathes on the right, the slot's last choice.
   Hearts are filled as one shape (drawn as three, the fading ones showed darker overlaps); the Zz are outlines so
   their slow breathing doesn't step a pixel at a time. `--fake-battery 0.12` and `--fake-plug` as on the Mac.
+- **The cat (the Mac's 1.8)**: Settings › Extras › Character, an icon-only picker (a circle for Sprout, the cat's head;
+  no names, no tooltip). The cat is Sprout's body with ears in its outline (perking up or flattening with the mood,
+  the left one flicking now and then), pink inner ears, a tail (sways, wags, curls when asleep, lies flat when tired,
+  streams back when running) and whiskers (amber on the light theme). Its glow is the circle's, worked out once, plus
+  a live blur of just the ear tips: blurring is linear, so together they're the blur of the whole outline (checked
+  against a live blur of it, as the Mac draws it). Setup stays Sprout; "Cat in the notch", "Goal reached. The cat is
+  thriving" and "Poke the cat, or pet it" follow the choice. `--character cat`, `--accent orange` for renders.
 - **The closed pill is 28 pt tall on Windows** (32 before; the open header stays 32), so it covers less of the
   browser tabs and title bars under it. The hover area is unchanged, so it's no harder to open.
 - **Raw Skia drawing applies the current opacity itself** (Sprout, the record, the colour field): without it the big

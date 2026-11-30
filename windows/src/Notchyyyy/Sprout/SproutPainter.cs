@@ -154,7 +154,7 @@ public static class SproutPainter
     /// <param name="runPhase">drives the running steps (faster with faster typing)</param>
     public static void Draw(SKCanvas c, Rect rect, SproutPose pose, double t, Point gaze = default, double squash = 0,
                             bool drawShadow = true, double headphones = 0, double? runPhase = null, Accent? accent = null, bool? light = null,
-                            double deviceScale = 1)
+                            double deviceScale = 1, Character character = Character.Sprout)
     {
         var pal = PaletteFor(accent ?? Prefs.Shared.Accent);
         bool isLight = light ?? LT.Light;
@@ -185,7 +185,27 @@ public static class SproutPainter
         SKPoint Turn(Point v) => new((float)((v.X * Math.Cos(angle) - v.Y * Math.Sin(angle)) * k), (float)((v.X * Math.Sin(angle) + v.Y * Math.Cos(angle)) * k));
         var outline = new SKPath();
         outline.AddOval(new SKRect((float)(Center.X - Radius), (float)(Center.Y - Radius), (float)(Center.X + Radius), (float)(Center.Y + Radius)));
+        // the cat (the Mac's 1.8): the same body with two ears in its outline, a tail, whiskers
+        bool cat = character == Character.Cat;
+        var parts = new CatParts(CatParts.Perk(w, pose.Hurt), w, t, phase, pose.Hurt);
+        SKPath? catOutline = cat ? parts.Outline() : null;
+        if (catOutline is not null) outline = new SKPath(catOutline);
         outline.Transform(body.Sk);
+
+        // the cat's tail, behind everything: a soft glow along it, then the tail itself, amber into the rim
+        if (cat)
+        {
+            var tail = parts.Tail();
+            tail.Transform(body.Sk);
+            using (var soft = Stroke(Op(pal.Rim, 0.35 * (isLight ? 0.7 : 1)), 10 * k))
+            {
+                soft.MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, (float)(2.5 * k));
+                c.DrawPath(tail, soft);
+            }
+            using var stroke = Stroke(SKColors.White, 7 * k);
+            stroke.Shader = SKShader.CreateLinearGradient(P(30, 84), P(6, 50), new[] { pal.Amber, pal.Rim }, null, SKShaderTileMode.Clamp);
+            c.DrawPath(tail, stroke);
+        }
 
         // speed lines streaming out behind a running Sprout
         if (w.Running > 0.01)
@@ -219,6 +239,19 @@ public static class SproutPainter
             c.Save();
             c.Concat(body.Sk);
             c.DrawCircle((float)Center.X, (float)Center.Y, (float)outer, glow);
+            // the cat's ears glow too. Blurring is linear, so the glow of the whole outline is the circle's (worked out
+            // once, above) plus that of the parts of the ears outside the circle, blurred live: two small shapes
+            if (catOutline is not null)
+            {
+                using var circle = new SKPath();
+                circle.AddCircle((float)Center.X, (float)Center.Y, (float)Radius);
+                using var tips = catOutline.Op(circle, SKPathOp.Difference);
+                if (tips is not null)
+                {
+                    using var ear = Fill(Op(pal.Rim, glowA), GlowSigma);
+                    c.DrawPath(tips, ear);
+                }
+            }
             c.Restore();
         }
 
@@ -248,7 +281,18 @@ public static class SproutPainter
         }
         c.Restore();
         using (var spec = Fill(new SKColor(255, 255, 255, 153)))
-            c.DrawPath(Capsule(P(31, 36), 4.4 * k, 11 * k, 32 + angle * 180 / Math.PI), spec);
+            c.DrawPath(Capsule(cat ? P(34, 44) : P(31, 36), 4.4 * k, 11 * k, 32 + angle * 180 / Math.PI), spec);   // the cat's clears its left ear
+
+        if (cat)
+        {
+            // pink inside the ears; fine whiskers (amber on the light theme, where white vanished)
+            using (var inner = Fill(Op(Blush, 0.5)))
+                foreach (var e in parts.InnerEars()) { e.Transform(body.Sk); c.DrawPath(e, inner); }
+            var whiskers = new SKPath();
+            foreach (var (a, b) in parts.Whiskers()) { whiskers.MoveTo(P(a.X, a.Y)); whiskers.LineTo(P(b.X, b.Y)); }
+            using var wp = Stroke(isLight ? Op(pal.Amber, 0.8) : Op(SKColors.White, 0.5), 1.1 * k);
+            c.DrawPath(whiskers, wp);
+        }
 
         if (pose.Blush > 0.01)
         {
@@ -329,8 +373,8 @@ public static class SproutPainter
             }
         }
 
-        // signs above the head fade in and out with their mood
-        var top = P(50, Center.Y - Radius);
+        // signs above the head fade in and out with their mood (7 higher over the cat's ears)
+        var top = P(50, Center.Y - Radius - (cat ? 7 : 0));
         foreach (var (mood, a) in pose.Signs)
         {
             if (a <= 0.01) continue;

@@ -41,6 +41,21 @@ public enum HoverSpeed { Instant, Normal, Relaxed }
 
 public enum WaterInterval { M30 = 30, M45 = 45, M60 = 60, M90 = 90 }
 
+/// Who lives in the notch (the Mac's Character, 1.8). Only Sprout and the cat for now; the cloud and the ghost come later.
+public enum Character { Sprout, Cat, Cloud, Ghost }
+
+public static class CharacterInfo
+{
+    /// The ones that can be chosen today.
+    public static readonly Character[] Available = { Character.Sprout, Character.Cat };
+    /// "Sprout", "Cat", …
+    public static string Title(this Character c) => c.ToString();
+    /// "Sprout", "the cat", "the cloud", "the ghost".
+    public static string Called(this Character c) => c == Character.Sprout ? "Sprout" : "the " + c.ToString().ToLowerInvariant();
+    /// The same at the start of a sentence: "Sprout", "The cat", …
+    public static string CalledCap(this Character c) { var s = c.Called(); return char.ToUpperInvariant(s[0]) + s[1..]; }
+}
+
 /// <summary>
 /// Everything the user can change in Settings, saved as JSON in %APPDATA%\Notchyyyy\settings.json the moment it
 /// changes (written to a temporary file and moved into place, so a crash or an update can never leave half a file).
@@ -62,6 +77,7 @@ public sealed class Prefs
     private string _userName = "";
     private WaterInterval _waterInterval = WaterInterval.M60;
     private int _waterGoal = 8;
+    private Character _character = Character.Sprout;
 
     public Accent Accent { get => _accent; set => Set(ref _accent, value); }
     public Appearance Appearance { get => _appearance; set => Set(ref _appearance, value); }
@@ -71,8 +87,15 @@ public sealed class Prefs
     public bool Haptics { get => _haptics; set => Set(ref _haptics, value); }
     public bool LiveActivity { get => _liveActivity; set => Set(ref _liveActivity, value); }
     public List<string> HiddenTabs { get => _hiddenTabs; set => Set(ref _hiddenTabs, value ?? new()); }
-    /// Sprout lives in the closed pill.
+    /// Sprout (or the chosen character) lives in the closed pill.
     public bool Buddy { get => _buddy; set => Set(ref _buddy, value); }
+    /// Who lives in the notch (saved by name; one that can't be chosen yet reads as Sprout).
+    [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter))]
+    public Character Character
+    {
+        get => _character;
+        set => Set(ref _character, CharacterInfo.Available.Contains(value) ? value : Character.Sprout);
+    }
     /// Asked during setup; Home greets you by it.
     public string UserName { get => _userName; set => Set(ref _userName, value ?? ""); }
     public bool WaterReminders { get => _water; set => Set(ref _water, value); }
@@ -112,7 +135,7 @@ public sealed class Prefs
     public void Reset()
     {
         Accent = Accent.Indigo; Appearance = Appearance.Dark; TextScale = 1; IconScale = 1; HoverSpeed = HoverSpeed.Normal;
-        Haptics = true; LiveActivity = true; HiddenTabs = new(); Buddy = true;
+        Haptics = true; LiveActivity = true; HiddenTabs = new(); Buddy = true; Character = Character.Sprout;
         WaterReminders = true; WaterInterval = WaterInterval.M60; WaterGoal = 8; AutoUpdate = true;
     }
 
@@ -144,6 +167,9 @@ public sealed class Prefs
         if (Debug.Has("--dark")) p.Appearance = Appearance.Dark;
         if (Debug.Sample || Debug.Has("--perf") || Debug.Has("--win-selftest")) p.Onboarded = !Debug.Has("--onboarding");
         if (Debug.Has("--onboarding")) p.Onboarded = false;
+        // test flags: `--character cat`, `--accent orange` (handy for renders)
+        if (Enum.TryParse<Character>(Debug.Value("--character"), true, out var ch)) p.Character = ch;
+        if (Enum.TryParse<Accent>(Debug.Value("--accent"), true, out var ac)) p.Accent = ac;
         p._loading = false;
         p.Path_ = path;
         // the app's own settings are read-only under test flags; a file a test names explicitly is always writable

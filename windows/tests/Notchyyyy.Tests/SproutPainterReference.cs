@@ -65,7 +65,8 @@ public static class SproutPainterReference
     /// <param name="headphones">0…1 slides them on</param>
     /// <param name="runPhase">drives the running steps (faster with faster typing)</param>
     public static void Draw(SKCanvas c, Rect rect, SproutPose pose, double t, Point gaze = default, double squash = 0,
-                            bool drawShadow = true, double headphones = 0, double? runPhase = null, Accent? accent = null, bool? light = null)
+                            bool drawShadow = true, double headphones = 0, double? runPhase = null, Accent? accent = null, bool? light = null,
+                            Character character = Character.Sprout)
     {
         var pal = PaletteFor(accent ?? Prefs.Shared.Accent);
         bool isLight = light ?? LT.Light;
@@ -96,7 +97,19 @@ public static class SproutPainterReference
         SKPoint Turn(Point v) => new((float)((v.X * Math.Cos(angle) - v.Y * Math.Sin(angle)) * k), (float)((v.X * Math.Sin(angle) + v.Y * Math.Cos(angle)) * k));
         var outline = new SKPath();
         outline.AddOval(new SKRect((float)(Center.X - Radius), (float)(Center.Y - Radius), (float)(Center.X + Radius), (float)(Center.Y + Radius)));
+        bool cat = character == Character.Cat;
+        var parts = new CatParts(CatParts.Perk(w, pose.Hurt), w, t, phase, pose.Hurt);
+        if (cat) outline = parts.Outline();
         outline.Transform(body.Sk);
+        if (cat)
+        {
+            var tail = parts.Tail();
+            tail.Transform(body.Sk);
+            using (var soft = Stroke(Op(pal.Rim, 0.35 * (isLight ? 0.7 : 1)), 10 * k)) { soft.MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, (float)(2.5 * k)); c.DrawPath(tail, soft); }
+            using var stroke = Stroke(SKColors.White, 7 * k);
+            stroke.Shader = SKShader.CreateLinearGradient(P(30, 84), P(6, 50), new[] { pal.Amber, pal.Rim }, null, SKShaderTileMode.Clamp);
+            c.DrawPath(tail, stroke);
+        }
 
         // speed lines streaming out behind a running Sprout
         if (w.Running > 0.01)
@@ -151,7 +164,16 @@ public static class SproutPainterReference
         }
         c.Restore();
         using (var spec = Fill(new SKColor(255, 255, 255, 153)))
-            c.DrawPath(Capsule(P(31, 36), 4.4 * k, 11 * k, 32 + angle * 180 / Math.PI), spec);
+            c.DrawPath(Capsule(cat ? P(34, 44) : P(31, 36), 4.4 * k, 11 * k, 32 + angle * 180 / Math.PI), spec);
+        if (cat)
+        {
+            using (var inner = Fill(Op(Blush, 0.5)))
+                foreach (var e in parts.InnerEars()) { e.Transform(body.Sk); c.DrawPath(e, inner); }
+            var whiskers = new SKPath();
+            foreach (var (a, b) in parts.Whiskers()) { whiskers.MoveTo(P(a.X, a.Y)); whiskers.LineTo(P(b.X, b.Y)); }
+            using var wp = Stroke(isLight ? Op(pal.Amber, 0.8) : Op(SKColors.White, 0.5), 1.1 * k);
+            c.DrawPath(whiskers, wp);
+        }
 
         if (pose.Blush > 0.01)
         {
@@ -235,7 +257,7 @@ public static class SproutPainterReference
         }
 
         // signs above the head fade in and out with their mood
-        var top = P(50, Center.Y - Radius);
+        var top = P(50, Center.Y - Radius - (cat ? 7 : 0));
         foreach (var (mood, a) in pose.Signs)
         {
             if (a <= 0.01) continue;

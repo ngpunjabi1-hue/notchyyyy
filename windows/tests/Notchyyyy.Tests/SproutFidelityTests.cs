@@ -11,7 +11,8 @@ public class SproutFidelityTests
 {
     static readonly SproutMood[] All = Enum.GetValues<SproutMood>();
 
-    public static (double Mean, int P99, int Max, SKBitmap Ref, SKBitmap New) Compare(SproutMood mood, bool hp, bool light, double t, int px = 300)
+    public static (double Mean, int P99, int Max, SKBitmap Ref, SKBitmap New) Compare(SproutMood mood, bool hp, bool light, double t, int px = 300,
+                                                                                   Character character = Character.Sprout)
     {
         SKBitmap Draw(bool reference)
         {
@@ -21,8 +22,8 @@ public class SproutFidelityTests
             var rect = new Rect(px * 0.115, px * 0.115, px * 0.77, px * 0.77);
             var pose = SproutPose.For(mood, t);
             var gaze = new Point(0.3, -0.2);
-            if (reference) SproutPainterReference.Draw(c, rect, pose, t, gaze, 0, true, hp ? 1 : 0, null, Accent.Indigo, light);
-            else SproutPainter.Draw(c, rect, pose, t, gaze, 0, true, hp ? 1 : 0, null, Accent.Indigo, light, 1);
+            if (reference) SproutPainterReference.Draw(c, rect, pose, t, gaze, 0, true, hp ? 1 : 0, null, Accent.Indigo, light, character);
+            else SproutPainter.Draw(c, rect, pose, t, gaze, 0, true, hp ? 1 : 0, null, Accent.Indigo, light, 1, character);
             return bmp;
         }
         var a = Draw(true); var b = Draw(false);
@@ -52,6 +53,26 @@ public class SproutFidelityTests
             var (mean, p99, max, _, _) = Compare(m, hp, light, t);
             Assert.True(mean <= 1 && p99 <= 4 && max <= 10, $"{m} (light {light}, headphones {hp}, t {t}): mean {mean:0.00}, p99 {p99}, max {max}");
         }
+    }
+
+    /// The cat too: its glow (the circle's, worked out once, plus a live blur of just the ear tips) against a live blur of
+    /// the whole eared outline, as the Mac draws it. Every mood, dark and light, with and without headphones.
+    [Fact]
+    public void TheCatLooksTheSameAsTheLiveBlurOriginal()
+    {
+        var worst = (0.0, 0, 0, "");
+        foreach (var light in new[] { false, true })
+        foreach (var hp in new[] { false, true })
+        foreach (var m in All)
+        foreach (var t in new[] { 1.37, 2.9, 5.35 })      // 5.35: mid ear-flick
+        {
+            var (mean, p99, max, a, b) = Compare(m, hp, light, t, character: Character.Cat);
+            if (max > worst.Item3) worst = (mean, p99, max, $"{m} light {light} hp {hp} t {t}");
+            Assert.True(mean <= 1 && p99 <= 4 && max <= 10, $"cat {m} (light {light}, headphones {hp}, t {t}): mean {mean:0.00}, p99 {p99}, max {max}");
+        }
+        var dir = Path.Combine(Environment.GetEnvironmentVariable("NOTCHYYYY_FRAMES") ?? Path.GetTempPath(), "cat");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "fidelity.txt"), $"worst: {worst.Item4}: mean {worst.Item1:0.00}, p99 {worst.Item2}, max {worst.Item3}");
     }
 
     [Fact]

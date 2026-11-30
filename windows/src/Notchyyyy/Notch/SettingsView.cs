@@ -111,6 +111,9 @@ public sealed class SettingsView : Grid
         Row("Live activity", "Media and timers in the closed pill", new Toggle(_clock, () => P.LiveActivity, v => P.LiveActivity = v)),
         Row("Launch at login", "Start Notchyyyy when you sign in to Windows", new Toggle(_clock, () => Platform.Startup.IsOn, Platform.Startup.Set)));
 
+    /// The Character picker on the Extras page, while it shows (tests and the self-test click it).
+    public CharacterPicker? CharacterPickerShown { get; private set; }
+
     private Control Extras()
     {
         bool water = P.WaterReminders;
@@ -132,8 +135,14 @@ public sealed class SettingsView : Grid
             P.WaterReminders = v;
             foreach (var r in new[] { interval, goalRow }) { r.IsEnabled = v; r.Opacity = v ? 1 : 0.4; }
         });
+        // who lives in the notch (icons only), and whether they live in the closed pill ("Cat in the notch")
+        Control buddy = Row($"{P.Character.Title()} in the notch", "Keeps you company in the closed pill", new Toggle(_clock, () => P.Buddy, v => P.Buddy = v));
+        var buddyLabel = ((StackPanel)((DockPanel)buddy).Children[1]).Children.OfType<TextBlock>().First();
+        var picker = new CharacterPicker(_clock, () => P.Character, c => { P.Character = c; buddyLabel.Text = $"{c.Title()} in the notch"; });
+        CharacterPickerShown = picker;
         return Rows(
-            Row("Sprout in the notch", "Keeps you company in the closed pill", new Toggle(_clock, () => P.Buddy, v => P.Buddy = v)),
+            Row("Character", "Who lives in your notch", picker),
+            buddy,
             Row("Water reminders", "Between 8 am and 10 pm, when the notch is closed", toggle),
             interval, goalRow);
     }

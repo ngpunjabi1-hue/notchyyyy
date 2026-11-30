@@ -866,6 +866,60 @@ public static class WinSelfTest
                 bat.Poll();          // back to the machine's own reading
                 await Wait(0.4);
             }
+            // ---- the cat (the Mac's 1.8): chosen with a real click in Settings › Extras, then in the pill and on Home ----
+            {
+                SetCursorPos(away.X, away.Y);
+                await Wait(2.0);                       // the charging moment above runs out
+                Notch.SettingsView.LastPage = SettingsPage.Extras;
+                sh.Model.Tab = Tab.Settings;
+                sh.Model.Pinned = true;
+                sh.Tracker.Expand();
+                await Wait(1.2);
+                var picker = sh.Stage.Body.CurrentSettings?.CharacterPickerShown;
+                if (picker is null) Check("Settings › Extras shows the Character picker", false);
+                else
+                {
+                    Check("the picker has no names and no tooltip", ToolTip.GetTip(picker) is null);
+                    var q = picker.TranslatePoint(picker.OptionCentre(1), sh.Window)!.Value;
+                    SetCursorPos(rc.L + Px(q.X), rc.T + Px(q.Y));
+                    await Wait(0.25);
+                    Click();
+                    await Wait(0.6);
+                    Check("clicking the cat chooses it", Prefs.Shared.Character == Character.Cat, $"{Prefs.Shared.Character}");
+                    var texts = sh.Stage.Body.CurrentSettings!.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+                    Check("…and the row below says \"Cat in the notch\"", texts.Contains("Cat in the notch"));
+                    Save(Capture(), Path.Combine(dir, $"{theme}-31-picker-cat.png"));
+                    sh.Model.Tab = Tab.Home;
+                    await Wait(1.0);
+                    Save(Capture(), Path.Combine(dir, $"{theme}-32-home-cat.png"));
+                    sh.Model.Pinned = false;
+                    Keys(0x1B);
+                    SetCursorPos(away.X, away.Y);
+                    await Wait(1.2);
+                    Check("the cat lives in the closed pill", sh.Stage.Buddy.Showing is Sprout.SproutMood.Idle or Sprout.SproutMood.Sleepy && Prefs.Shared.Character == Character.Cat,
+                        $"{sh.Stage.Buddy.Showing}");
+                    Save(Capture(), Path.Combine(dir, $"{theme}-33-pill-cat.png"));
+                    // and back to Sprout, with a real click on the circle
+                    sh.Model.Tab = Tab.Settings;
+                    sh.Model.Pinned = true;
+                    sh.Tracker.Expand();
+                    await Wait(1.2);
+                    picker = sh.Stage.Body.CurrentSettings?.CharacterPickerShown;
+                    if (picker is not null)
+                    {
+                        q = picker.TranslatePoint(picker.OptionCentre(0), sh.Window)!.Value;
+                        SetCursorPos(rc.L + Px(q.X), rc.T + Px(q.Y));
+                        await Wait(0.25);
+                        Click();
+                        await Wait(0.5);
+                    }
+                    Check("clicking the circle brings Sprout back", Prefs.Shared.Character == Character.Sprout);
+                }
+                sh.Model.Pinned = false;
+                Notch.SettingsView.LastPage = SettingsPage.Appearance;
+                Keys(0x1B);
+                await Wait(0.8);
+            }
             SetCursorPos(away.X, away.Y);
         }
         catch (Exception e) { Log("FAIL exception: " + e); }

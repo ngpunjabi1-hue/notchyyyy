@@ -98,7 +98,7 @@ public sealed class PeekBubble : Panel
         else if (cheer)
         {
             _title.Text = $"Nice, that's {w.Count} today";
-            _detail.Text = w.Count >= w.Goal ? "Goal reached. Sprout is thriving" : $"{Math.Max(0, w.Goal - w.Count)} more to reach your goal";
+            _detail.Text = w.Count >= w.Goal ? $"Goal reached. {Prefs.Shared.Character.CalledCap()} is thriving" : $"{Math.Max(0, w.Goal - w.Count)} more to reach your goal";
         }
         else
         {
