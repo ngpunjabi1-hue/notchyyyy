@@ -28,6 +28,7 @@ Set-Content (Join-Path $data 'settings.json') '{ "UserName": "Robin", "Onboarded
 
 foreach ($tag in $Tags) {
     $from = $tag -replace '^win-v', ''
+    if ($from -eq $newest) { Info "$tag is the newest: nothing to update to"; continue }
     $setup = Join-Path $Out "setup-$from.exe"
     Invoke-WebRequest "https://github.com/$Repo/releases/download/$tag/Notchyyyy-Windows-Setup.exe" -OutFile $setup -UseBasicParsing
     $p = Start-Process $setup -ArgumentList '--silent', '--log', (Join-Path $Out "setup-$from.log") -Wait -PassThru

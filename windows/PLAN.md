@@ -134,7 +134,7 @@ Voice notes (on-device Whisper, English and Hinglish), the Agent tab (Claude, Co
 `ngpunjabi1-hue/notchyyyy` (public), folder `windows/`, branch `windows-port` (`main` untouched).
 CI: `.github/workflows/windows.yml` runs on every push to `windows-port` that touches `windows/`.
 Releases: pushing a tag `win-vX.Y.Z` runs `.github/workflows/windows-release.yml`, which builds, installs once to check,
-then publishes `win-vX.Y.Z` and moves `win-latest` (both `--latest=false`). **1.0.0 released 2026-11-29; 1.1.0 (the Timer, Sprout's petting, battery moods and Zz, the 28 pt closed pill) 2026-11-30; 1.2.0 (the cat, the cloud and the ghost) 2026-11-30.**
+then publishes `win-vX.Y.Z` and moves `win-latest` (both `--latest=false`). **1.0.0 released 2026-11-29; 1.1.0 (the Timer, Sprout's petting, battery moods and Zz, the 28 pt closed pill) 2026-11-30; 1.2.0 (the cat, the cloud and the ghost) 2026-11-30; 1.2.1 (Check for Updates says what really happened; an update log) 2026-11-30.**
 
 ## Display scaling
 Verified on the Windows runner at 100 % (1024×768) and, switched live by `ci/display.ps1`, at 125 % and 150 % (1920×1080):

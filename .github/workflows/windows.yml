@@ -232,7 +232,7 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Published releases update themselves from GitHub
-        run: ./ci/real-update.ps1 -Repo "${{ github.repository }}" -Tags win-v1.0.0,win-v1.1.0 -Out "$env:RUNNER_TEMP/real-update"
+        run: ./ci/real-update.ps1 -Repo "${{ github.repository }}" -Tags win-v1.0.0,win-v1.1.0,win-v1.2.0 -Out "$env:RUNNER_TEMP/real-update"
 
       - name: Upload the update logs
         if: always()
