@@ -11,6 +11,14 @@ public interface IBatterySource
     (double? Level, bool OnPower) Read();
 }
 
+/// A reading set by hand (the self-test pretends to be a laptop on a machine without a battery).
+public sealed class FixedBattery : IBatterySource
+{
+    public double? Level { get; set; }
+    public bool OnPower { get; set; } = true;
+    public (double?, bool) Read() => (Level, OnPower);
+}
+
 /// No battery (the Mac preview, desktops): Sprout never feels it.
 public sealed class NoBattery : IBatterySource { public (double?, bool) Read() => (null, true); }
 

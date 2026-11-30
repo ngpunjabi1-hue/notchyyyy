@@ -359,6 +359,37 @@ public class TimerTests
         Assert.True(rig.M.Stopwatch.Running);
     }
 
+    /// Changing Stopwatch ↔ Timer tells the stage (which runs its frames only when told): without it, on Windows the
+    /// switch changed but the old half stayed on screen (these tests drive every frame, which hid it).
+    [Fact]
+    public void ChangingTheModeWakesTheStage()
+    {
+        var m = new NotchModel();
+        var heard = new List<string>();
+        m.Changed += w => heard.Add(w);
+        m.Countdown.Mode = ClockMode.Timer;
+        Assert.Contains("Countdown", heard);
+    }
+
+    /// A text field counts as typing only while it can be seen; one left focused on a tab that has gone away doesn't
+    /// (it kept the timer's keys from working on Windows). And the timer draws no focus rectangle.
+    [AvaloniaFact]
+    public void OnlyAVisibleTextFieldIsTyping()
+    {
+        using var rig = new Rig();
+        var timer = rig.Timer;
+        var box = timer.LabelBox;
+        rig.Click(rig.Centre(box));
+        Assert.True(box.IsFocused);
+        Assert.True(NotchKeys.IsTyping(box));
+        Assert.False(NotchKeys.IsTyping(new TextBox()));            // not on screen
+        Assert.False(NotchKeys.IsTyping(rig.Timer.StartButton));     // not a text field
+        rig.M.Tab = Tab.Home;                                         // the tab goes away with the field
+        rig.Run(rig.Clock.Now + 1.0);
+        Assert.False(NotchKeys.IsTyping(box));
+        Assert.Null(timer.FocusAdorner);
+    }
+
     // ---------------- the closed pill ----------------
 
     /// While a timer runs, Sprout stays on the left and the countdown sits on the right (wider pill), before the

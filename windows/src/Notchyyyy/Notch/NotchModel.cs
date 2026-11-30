@@ -205,7 +205,9 @@ public sealed class NotchModel
         Countdown.Changed += what =>
         {
             if (what == "State" && Countdown.State != Today.TimerState.Finished && Peeking == Peek.TimerDone) EndPeek();
-            if (what is "State" or "Added") Changed?.Invoke("Countdown");
+            // the mode too: the Stopwatch | Timer cross-fade only plays while the stage's frames run, and this is what
+            // starts them (without it the switch changed but the old half stayed on screen: seen on Windows)
+            if (what is "State" or "Added" or "Mode") Changed?.Invoke("Countdown");
         };
         Countdown.Finished += () => ShowTimerDone(Countdown.Clock.Now);
     }

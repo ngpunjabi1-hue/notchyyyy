@@ -732,6 +732,9 @@ public static class WinSelfTest
                     await ClickAt(clockTab.Switch, clockTab.Switch.OptionCentre(1));
                     await Wait(0.6);
                     Check("clicking Timer shows the timer", t.Mode == Today.ClockMode.Timer && clockTab.Current is TimerView, $"{t.Mode}, expanded {sh.Model.Expanded}");
+                    // …and it's what's on screen: the stopwatch faded out, the timer in (it stayed hidden: seen on Windows)
+                    Check("…and the cross-fade has played", clockTab.Timer.Opacity > 0.99 && (clockTab.Stopwatch.Parent is null || clockTab.Stopwatch.Opacity < 0.01),
+                        $"timer {clockTab.Timer.Opacity:0.00}, stopwatch {clockTab.Stopwatch.Opacity:0.00} {(clockTab.Stopwatch.Parent is null ? "(gone)" : "")}");
                     if (clockTab.Current is not TimerView) t.Mode = Today.ClockMode.Timer;   // carry on with the rest
                     await Wait(0.6);
                     var tv = clockTab.Timer;
@@ -753,7 +756,8 @@ public static class WinSelfTest
                     Check("R resets it", t.State == Today.TimerState.Idle);
                     // typing a label: Space and R are the text's, not the timer's
                     await ClickAt(tv.LabelBox, new Point(40, 15));
-                    Check("clicking the label field gives it the keyboard", tv.LabelBox.IsFocused);
+                    Check("clicking the label field gives it the keyboard", tv.LabelBox.IsFocused,
+                        $"focused: {TopLevel.GetTopLevel(sh.Window)?.FocusManager?.GetFocusedElement()?.GetType().Name ?? "nothing"}");
                     Type("Tea");
                     Keys(0x20); Keys(0x52);   // the real Space and R keys, not typed characters
                     await Wait(0.4);
@@ -841,15 +845,20 @@ public static class WinSelfTest
                 Check("back, the Zz fades away", !bar.Asleep(sh.Clock.Now) && bar.ZzAmount(sh.Clock.Now) < 0.01);
                 if (Prefs.Shared.Buddy) sh.Senses?.Start();
 
-                // the battery moods, as a laptop would report them
-                bat.Set(0.12, false, sh.Clock.Now);
+                // the battery moods, as a laptop would report them (a pretend source: the app reads it every 2 s)
+                var realSource = bat.Source;
+                var laptop = new Sprout.FixedBattery { Level = 0.12, OnPower = false };
+                bat.Source = laptop;
+                bat.Poll();
                 await Wait(1.0);
                 Check("low battery: Sprout is tired", sh.Stage.Buddy.Showing == Sprout.SproutMood.Tired, $"{sh.Stage.Buddy.Showing}");
                 Save(Capture(), Path.Combine(dir, $"{theme}-29-pill-tired.png"));
-                bat.Set(0.13, true, sh.Clock.Now);
+                laptop.Level = 0.13; laptop.OnPower = true;
+                bat.Poll();
                 await Wait(0.8);
                 Check("plugged in: a moment of charging", sh.Stage.Buddy.Showing == Sprout.SproutMood.Charging, $"{sh.Stage.Buddy.Showing}");
                 Save(Capture(), Path.Combine(dir, $"{theme}-30-pill-charging.png"));
+                bat.Source = realSource;
                 bat.Poll();          // back to the machine's own reading
                 await Wait(0.4);
             }

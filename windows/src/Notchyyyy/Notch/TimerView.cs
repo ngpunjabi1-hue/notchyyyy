@@ -96,6 +96,7 @@ public sealed class TimerView : Grid
         _t = m.Countdown; _clock = clock;
         ColumnDefinitions = new ColumnDefinitions("*,28,196");
         Focusable = true;   // Enter / Esc in the label hand the keys back here
+        FocusAdorner = null;   // no focus rectangle round the whole timer (Windows drew one)
 
         // ---- idle: the time to set, and Start ----
         _minutes = new DurationPart(clock, () => (int)_t.Duration / 60, () => _t.Add(60), () => _t.Add(-60));

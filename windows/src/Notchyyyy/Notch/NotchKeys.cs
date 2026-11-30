@@ -9,6 +9,11 @@ namespace Notchyyyy.Notch;
 public static class NotchKeys
 {
     /// True when the key was used.
+    /// A text field has the keyboard and can be seen. One left focused on a tab that has gone away isn't typing: it
+    /// kept the timer's Space, R and arrows from working (seen on Windows, after typing a task in Today).
+    public static bool IsTyping(Avalonia.Input.IInputElement? focused) =>
+        focused is Avalonia.Controls.TextBox tb && tb.IsEffectivelyVisible && Avalonia.Controls.TopLevel.GetTopLevel(tb) is not null;
+
     /// <paramref name="typing"/>: a text field has the keyboard (Space, R and the arrows are its, not the timer's).
     public static bool Handle(NotchModel m, Action collapse, Key key, KeyModifiers mods, bool typing = false)
     {

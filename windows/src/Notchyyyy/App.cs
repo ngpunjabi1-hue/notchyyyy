@@ -121,7 +121,7 @@ public sealed class Shell
         };
         Window.KeyDown += (_, e) =>
         {
-            bool typing = TopLevel.GetTopLevel(Window)?.FocusManager?.GetFocusedElement() is TextBox;
+            bool typing = NotchKeys.IsTyping(TopLevel.GetTopLevel(Window)?.FocusManager?.GetFocusedElement());
             if (NotchKeys.Handle(Model, Tracker.Collapse, e.Key, e.KeyModifiers, typing)) e.Handled = true;
         };
         Window.Opened += (_, _) =>
