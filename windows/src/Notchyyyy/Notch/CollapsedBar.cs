@@ -16,6 +16,10 @@ public sealed class CollapsedBar : Control
     private readonly NotchModel _m;
     private readonly IClock _clock;
     private bool _live, _ticking;
+    // the timer's countdown, rolling down a figure at a time (the Mac's NotchCountdown: 12 pt semibold)
+    private readonly RollText _count = new(12, FontWeight.SemiBold);
+    private double _countSince = double.NegativeInfinity;
+    private bool _counting;
 
     public CollapsedBar(NotchModel m, IClock clock) { _m = m; _clock = clock; }
 
@@ -31,7 +35,7 @@ public sealed class CollapsedBar : Control
 
     private void Tick()
     {
-        if (_ticking || !_live || !(_m.MusicPlaying || _m.Timing)) return;
+        if (_ticking || !_live || !(_m.MusicPlaying || _m.Timing || (_m.CountingDown && (_m.Countdown.State == Today.TimerState.Running || _count.Rolling(_clock.Now) || _clock.Now - _countSince < 0.3)))) return;
         var top = TopLevel.GetTopLevel(this);
         if (top is null) return;
         _ticking = true;
@@ -45,6 +49,7 @@ public sealed class CollapsedBar : Control
 
     public override void Render(DrawingContext ctx)
     {
+        if (_counting != _m.CountingDown) { _counting = _m.CountingDown; _countSince = _counting ? _clock.Now : double.NegativeInfinity; }
         if (!_m.LiveActivity)
         {
             // only in the minute before a water reminder, as a heads-up (with Sprout on the left)
@@ -72,6 +77,23 @@ public sealed class CollapsedBar : Control
         double h = Bounds.Height, inset = 6 + 12;   // the bar's padding, then inset from the rounded ends
         double now = _clock.Now;
 
+        if (_m.CountingDown)
+        {
+            // a timer: Sprout stays on the left (the art, if Sprout is off and music plays); the countdown on the
+            // right, in the accent for the last ten seconds, dimmed while paused
+            if (!Prefs.Shared.Buddy && _m.MusicPlaying) DrawArt(ctx, inset, h);
+            var cd = _m.Countdown;
+            double left = cd.Remaining(now);
+            _count.Set(Today.Countdown.Compact(left), now, -1, changedAt: cd.State == Today.TimerState.Running ? RollText.SecondTurned(now, left) : null);
+            var ink = cd.State == Today.TimerState.Running && left <= 10 ? LT.AccentOf(Prefs.Shared.Accent) : Color.FromRgb(235, 235, 235);
+            if (cd.State == Today.TimerState.Paused) ink = ink.WithOpacity(0.45);
+            // it fades in as it arrives (0.25 s)
+            ink = ink.WithOpacity(1 - Math.Pow(1 - Math.Clamp((now - _countSince) / 0.25, 0, 1), 3));
+            CountdownRect = new Rect(Bounds.Width - inset - _count.Width(_count.Text), 0, _count.Width(_count.Text), h);
+            _count.Draw(ctx, CountdownRect.X, h / 2, ink, now);
+            Tick();
+            return;
+        }
         if (_m.Timing)
         {
             // the stopwatch: its icon on the left, the time ("2:05") on the right
@@ -85,7 +107,28 @@ public sealed class CollapsedBar : Control
         var media = _m.Media;
         var a = media.HasTrack ? media.Tint : LT.AccentOf(Prefs.Shared.Accent);
         // leading: the artwork (or a note without one), unless Sprout sits there
-        if (!Prefs.Shared.Buddy)
+        if (!Prefs.Shared.Buddy) DrawArt(ctx, inset, h);
+
+        // trailing: four bars, each on its own beat (MusicBars, scaled 0.85)
+        double cx = Bounds.Width - inset - 12, cy = h / 2, k = 0.85;
+        double total = 4 * 2.5 + 3 * 2;
+        for (int i = 0; i < 4; i++)
+        {
+            double v = Math.Abs(Math.Sin(now * (2.6 + i * 0.85) + i * 1.3));
+            double bh = (4 + 9 * v) * k, bw = 2.5 * k;
+            double x = cx - total * k / 2 + i * (2.5 + 2) * k;
+            ctx.DrawRectangle(new SolidColorBrush(a), null, new Rect(x, cy - bh / 2, bw, bh), bw / 2, bw / 2);
+        }
+        Tick();
+    }
+
+    /// The countdown's text this frame and where it sits (for tests).
+    public string CountdownText => _count.Text;
+    public Rect CountdownRect { get; private set; }
+
+    private void DrawArt(DrawingContext ctx, double inset, double h)
+    {
+        var media = _m.Media;
         {
             var box = new Rect(inset + 1, (h - 22) / 2, 22, 22);
             if (media.Art is { } art)
@@ -99,18 +142,6 @@ public sealed class CollapsedBar : Control
             }
             else Icons.Draw(ctx, IconKind.Note, box.Center, 13, Color.FromRgb(191, 191, 191));
         }
-
-        // trailing: four bars, each on its own beat (MusicBars, scaled 0.85)
-        double cx = Bounds.Width - inset - 12, cy = h / 2, k = 0.85;
-        double total = 4 * 2.5 + 3 * 2;
-        for (int i = 0; i < 4; i++)
-        {
-            double v = Math.Abs(Math.Sin(now * (2.6 + i * 0.85) + i * 1.3));
-            double bh = (4 + 9 * v) * k, bw = 2.5 * k;
-            double x = cx - total * k / 2 + i * (2.5 + 2) * k;
-            ctx.DrawRectangle(new SolidColorBrush(a), null, new Rect(x, cy - bh / 2, bw, bh), bw / 2, bw / 2);
-        }
-        Tick();
     }
 
 }

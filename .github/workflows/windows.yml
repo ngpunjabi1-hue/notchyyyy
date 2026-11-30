@@ -51,6 +51,12 @@ jobs:
           Get-Content "$env:RUNNER_TEMP/selftest/selftest-light.txt"
           exit $p.ExitCode
 
+      # The timer across relaunches: carries on after the app is killed and started again; one that ran out while
+      # closed comes back finished and says so (its own settings folder, never the machine's).
+      - name: Timer across relaunches
+        if: always() && steps.publish.outcome == 'success'
+        run: ./ci/timer-relaunch.ps1 -App "$env:RUNNER_TEMP/app/Notchyyyy.exe" -Out "$env:RUNNER_TEMP/selftest/timer-relaunch"
+
       # Smoothness: a scripted session with every frame timed (see src/Notchyyyy/PerfProbe.cs), comparing Sprout
       # redraw rates (0 = every display frame). This runner has no graphics card, so it's a worst case.
       - name: Smoothness at 100 %
@@ -157,6 +163,8 @@ jobs:
             ${{ runner.temp }}/test-results
             ${{ runner.temp }}/frames/open-close-dark-60
             ${{ runner.temp }}/frames/open-close-light-60
+            ${{ runner.temp }}/frames/timer
+            ${{ runner.temp }}/frames/timer-motion
 
   # Installing and updating, as people will: the installer (quietly), an update found and installed by the app
   # itself, uninstalling, and the one-line PowerShell install. Releases stay a local folder: nothing is published.

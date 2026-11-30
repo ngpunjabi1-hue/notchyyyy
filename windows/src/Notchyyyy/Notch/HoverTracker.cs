@@ -63,7 +63,7 @@ public sealed class HoverTracker
         }
         else
         {
-            double w = _m.NotchSize.Width + 112, h = _m.NotchSize.Height + 6;
+            double w = _m.NotchSize.Width + 112, h = _m.ClosedHeight + 10;
             bool inside = Math.Abs(p.X) <= w / 2 && p.Y >= -2 && p.Y <= h;
             if (!inside) _needsExit = false;
             bool hot = inside && !_needsExit;
@@ -78,6 +78,8 @@ public sealed class HoverTracker
     {
         _expandAt = null;
         if (_m.Expanded) return;
+        // opening on a finished timer goes straight to it
+        if (_m.Peeking == Peek.TimerDone) { _m.Tab = Tab.Stopwatch; _m.Countdown.Mode = Today.ClockMode.Timer; }
         _m.EndPeek();
         _wasPeeking = false; _bubbleInteractive = false;
         SetInteractive?.Invoke(true);

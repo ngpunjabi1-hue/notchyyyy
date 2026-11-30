@@ -6,7 +6,7 @@ namespace Notchyyyy.Theme;
 public enum IconKind { Home, Media, Today, Apps, Clipboard, Stopwatch, System, Settings, Close, More, Screenshot, Record, Drop, Chevron, Note,
     Brush, Pointer, Grid, Info, Minus, Plus, Power, Reset, Sparkle, Download, AppSquare,
     Play, Pause, Next, Previous, Shuffle, Repeat, RepeatOne, Trash, TextLines, Photo, Palette, Shapes, Check,
-    Pencil, Search, PlusCircle, CheckCircle, Cpu, Gpu, Memory, Drive }
+    Pencil, Search, PlusCircle, CheckCircle, Cpu, Gpu, Memory, Drive, ChevronUp, ChevronDown, Bell }
 
 /// <summary>
 /// Notchyyyy's own icon set (the Mac app uses SF Symbols, which can't ship on Windows): filled, rounded shapes
@@ -18,10 +18,11 @@ public static class Icons
     /// Draws <paramref name="kind"/> filling a <paramref name="size"/>-pt square centred on <paramref name="c"/>.
     /// No PushTransform: each shape carries its own transform and pens are scaled by hand. (Nested pushed
     /// transforms were mis-composed by Avalonia's off-screen renderer at 2x scale, dropping every icon after the first.)
-    public static void Draw(DrawingContext ctx, IconKind kind, Point c, double size, Color color)
+    /// <paramref name="local"/> moves the shape on its own 24-unit grid first (the timer's bell swings with it).
+    public static void Draw(DrawingContext ctx, IconKind kind, Point c, double size, Color color, Matrix? local = null)
     {
         double k = size / 24;
-        var m = Matrix.CreateTranslation(-12, -12) * Matrix.CreateScale(k, k) * Matrix.CreateTranslation(c.X, c.Y);
+        var m = (local ?? Matrix.Identity) * Matrix.CreateTranslation(-12, -12) * Matrix.CreateScale(k, k) * Matrix.CreateTranslation(c.X, c.Y);
         var fill = new SolidColorBrush(color);
         var soft = new Pen(fill, 1.0 * k, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
         var line = new Pen(fill, 2.3 * k, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
@@ -159,6 +160,34 @@ public static class Icons
             case IconKind.Chevron:
                 Stroke(Line((9, 5), (16, 12), (9, 19)));
                 break;
+            case IconKind.ChevronUp:
+                Stroke(Line((5, 15.5), (12, 8.5), (19, 15.5)));
+                break;
+            case IconKind.ChevronDown:
+                Stroke(Line((5, 8.5), (12, 15.5), (19, 8.5)));
+                break;
+            case IconKind.Bell:         // a bell: a dome flaring to a lip, a knob on top, the clapper below
+            {
+                var bell = new StreamGeometry();
+                using (var g = bell.Open())
+                {
+                    g.BeginFigure(new Point(12, 3.6), true);
+                    g.CubicBezierTo(new Point(16.4, 3.6), new Point(18.2, 7), new Point(18.2, 10.6));
+                    g.LineTo(new Point(18.2, 14.2));
+                    g.CubicBezierTo(new Point(18.2, 15.6), new Point(19.4, 16.4), new Point(20.6, 17));
+                    g.LineTo(new Point(20.6, 18.4));
+                    g.LineTo(new Point(3.4, 18.4));
+                    g.LineTo(new Point(3.4, 17));
+                    g.CubicBezierTo(new Point(4.6, 16.4), new Point(5.8, 15.6), new Point(5.8, 14.2));
+                    g.LineTo(new Point(5.8, 10.6));
+                    g.CubicBezierTo(new Point(5.8, 7), new Point(7.6, 3.6), new Point(12, 3.6));
+                    g.EndFigure(true);
+                }
+                Shape(bell);
+                Shape(new RectangleGeometry(new Rect(10.6, 1.4, 2.8, 3.4), 1.4, 1.4));
+                Shape(new EllipseGeometry(new Rect(9.6, 19.2, 4.8, 3.4)));
+                break;
+            }
             case IconKind.Note:         // a quaver: a tilted oval head, a stem and a flag
             {
                 var head = new EllipseGeometry(new Rect(4, 14.4, 8, 6.2))

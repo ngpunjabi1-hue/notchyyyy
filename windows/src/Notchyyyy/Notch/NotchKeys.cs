@@ -9,7 +9,8 @@ namespace Notchyyyy.Notch;
 public static class NotchKeys
 {
     /// True when the key was used.
-    public static bool Handle(NotchModel m, Action collapse, Key key, KeyModifiers mods)
+    /// <paramref name="typing"/>: a text field has the keyboard (Space, R and the arrows are its, not the timer's).
+    public static bool Handle(NotchModel m, Action collapse, Key key, KeyModifiers mods, bool typing = false)
     {
         if (!m.Expanded) return false;
         if (key == Key.Escape) { collapse(); return true; }
@@ -19,8 +20,8 @@ public static class NotchKeys
             var tabs = m.VisibleTabs;
             if (n < tabs.Count) { m.Tab = tabs[n]; return true; }
         }
-        // the Stopwatch tab's keys: Space start / stop, L lap, R reset
-        if (m.Tab == Tab.Stopwatch && mods == KeyModifiers.None && StopwatchView.HandleKey(m.Stopwatch, key)) return true;
+        // the Stopwatch tab's keys: Space start / stop, L lap, R reset (the timer: Space, R, ↑ ↓)
+        if (m.Tab == Tab.Stopwatch && mods == KeyModifiers.None && !typing && ClockView.HandleKey(m, key)) return true;
         return false;
     }
 }

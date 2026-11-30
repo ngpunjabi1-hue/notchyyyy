@@ -119,13 +119,18 @@ public sealed class Shell
             Tracker.Collapse();
             DispatcherTimer.RunOnce(() => Platform.Capture.Start(video), TimeSpan.FromSeconds(0.4));
         };
-        Window.KeyDown += (_, e) => { if (NotchKeys.Handle(Model, Tracker.Collapse, e.Key, e.KeyModifiers)) e.Handled = true; };
+        Window.KeyDown += (_, e) =>
+        {
+            bool typing = TopLevel.GetTopLevel(Window)?.FocusManager?.GetFocusedElement() is TextBox;
+            if (NotchKeys.Handle(Model, Tracker.Collapse, e.Key, e.KeyModifiers, typing)) e.Handled = true;
+        };
         Window.Opened += (_, _) =>
         {
             DispatcherTimer.Run(() =>
             {
                 if (UseFakePointer && TickTimes.Count < 4000) TickTimes.Add(Clock.Now);
                 var p = UseFakePointer ? FakePointer : _pointer.Read(Stage);
+                Model.Countdown.Check(Clock.Now);   // a timer that has run out finishes (and says so)
                 Model.TickPeek(Clock.Now);      // a bubble left alone tucks itself away
                 Tracker.Tick(p);
                 LookAt(p);
@@ -176,6 +181,12 @@ public sealed class Shell
         if (from is not null && Theme.Debug.Value("--update-log") is { } ul)
             try { File.AppendAllText(ul, $"{DateTime.Now:HH:mm:ss} running {Updates.Updater.CurrentVersion} after an update from {from}{Environment.NewLine}"); } catch { }
 
+        // timers: a soft chime, up to three times 1.5 s apart, unless it's dealt with first (the bubble is the
+        // model's). One that ran out while Notchyyyy was closed says so shortly after launch.
+        Model.Countdown.Finished += ChimeTimer;
+        if (Model.Countdown.State == Today.TimerState.Finished)
+            DispatcherTimer.RunOnce(() => { ChimeTimer(); Model.ShowTimerDone(Clock.Now); }, TimeSpan.FromSeconds(1.5));
+
         // first launch: open on the setup, and stay open until it's finished
         if (!Model.Onboarded && !Theme.Debug.Has("--open"))
         {
@@ -183,6 +194,13 @@ public sealed class Shell
             Model.Pinned = true;
             DispatcherTimer.RunOnce(Tracker.Expand, TimeSpan.FromSeconds(1.2));
         }
+    }
+
+    private void ChimeTimer()
+    {
+        for (int i = 0; i < 3; i++)
+            DispatcherTimer.RunOnce(() => { if (Model.Countdown.State == Today.TimerState.Finished) Platform.Chime.Play(); },
+                TimeSpan.FromSeconds(0.01 + i * 1.5));
     }
 
     private void MaybeRemind()
@@ -212,7 +230,7 @@ public sealed class Shell
             HomeView.HomeGaze = new Point(gx / l * r, gy / l * r);
         }
         if (Model.Expanded || !Prefs.Shared.Buddy || pointer is not { } p) return;
-        double bx = -(Model.NotchSize.Width + 12 + Model.Extra) / 2 + 18 + 15, by = Model.NotchSize.Height / 2;
+        double bx = -(Model.NotchSize.Width + 12 + Model.Extra) / 2 + 18 + Model.ClosedHeight / 2, by = Model.ClosedHeight / 2;
         double dx = p.X - bx, dy = p.Y - by, len = Math.Max(1, Math.Sqrt(dx * dx + dy * dy)), reach = Math.Min(1, len / 160);
         var g = new Point(Math.Round(dx / len * reach * 6) / 6, Math.Round(dy / len * reach * 6) / 6);
         if (g != Model.Buddy.Gaze) { Model.Buddy.Gaze = g; Stage.Kick(); }

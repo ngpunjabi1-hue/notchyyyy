@@ -211,7 +211,7 @@ public class FrameTests
         // opened fully, overshot a little, settled; then closed back to the pill
         Assert.InRange(ms.Max(m => m.B), 302, 330);
         Assert.InRange(ms.First(m => m.T >= 0.95).B, 299.4, 300.6);
-        Assert.InRange(ms.Last().B, 31.4, 32.6);
+        Assert.InRange(ms.Last().B, 27.4, 28.6);   // back to the closed 28
         // the fill: open body fully in the theme's background colour once open, closed pill pure black soon after closing
         int bg = light ? 249 : 0;
         Assert.All(ms.Where(m => m.T >= 0.50 && m.T < 1.0), m => Assert.InRange(m.Centre, bg - 2, bg + 2));
@@ -247,10 +247,10 @@ public class FrameTests
             if (Near(t, 0.55, fps)) r.M.Hovering = false;
         });
         AssertTracks(ms);
-        Assert.InRange(ms.First(m => m.T >= 0.5).B, 36.5, 37.5);      // 32 + 5
+        Assert.InRange(ms.First(m => m.T >= 0.5).B, 32.5, 33.5);      // 28 + 5
         // Sprout lives in the pill, so it has its activity width: 180 + 12 + 92, +16 on hover, minus the 6 pt flares
         Assert.InRange(ms.First(m => m.T >= 0.5).R - ms.First(m => m.T >= 0.5).L, 180 + 12 + 92 + 16 - 12 - 0.6, 180 + 12 + 92 + 16 - 12 + 0.6);
-        Assert.InRange(ms.Last().B, 31.5, 32.5);
+        Assert.InRange(ms.Last().B, 27.5, 28.5);   // and relaxes to 28
     }
 
     static bool Near(double t, double at, double fps) => Math.Abs(t - at) < 0.5 / fps;

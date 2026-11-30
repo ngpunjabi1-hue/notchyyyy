@@ -110,6 +110,12 @@ public sealed class Segmented<T> : SpringControl where T : notnull
         }
         Width = x - 2 + 3;
     }
+    /// The value changed elsewhere: the chip slides to it.
+    public void Refresh()
+    {
+        int i = Index();
+        Go(_x, _xs[i], LT.Snappy); Go(_w, _ws[i], LT.Snappy);
+    }
     public void Choose(int i)
     {
         _set(_options[i]);

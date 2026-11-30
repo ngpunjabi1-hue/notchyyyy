@@ -54,6 +54,7 @@ public sealed class NotchStage : Panel
         _m = model; _clock = clock;
         model.Media.Clock = clock;
         model.Stopwatch.Clock = clock;
+        model.Countdown.Clock = clock;
         var c = model.ClosedSize;
         _w = new SpringValue(c.Width); _h = new SpringValue(c.Height);
         _top = new SpringValue(6); _bottom = new SpringValue(10);
@@ -64,9 +65,9 @@ public sealed class NotchStage : Panel
         _bodyView = new ExpandedBody(model, clock);
         _pill = new TabPill(model, clock, () => Kick()) { Opacity = 0, IsHitTestVisible = false };
         _barHost.Children.Add(_barView);
-        // the little Sprout in the leading slot (30 pt, 18 pt in from the pill's end), at 60 fps like the Mac's
+        // the little Sprout in the leading slot (28 pt, the closed pill's height; 18 pt in from its end), at 60 fps like the Mac's
         // (30 fps measured visibly uneven on Windows: 32–50 ms between frames)
-        _buddy = new Sprout.SproutView(clock, 30)
+        _buddy = new Sprout.SproutView(clock, model.ClosedHeight)
         {
             Fps = 60, GazeFollowsMood = true, IsHitTestVisible = false,
             FpsOverride = double.TryParse(Debug.Value("--mini-fps"), System.Globalization.CultureInfo.InvariantCulture, out var mf) ? mf : null,
@@ -431,7 +432,7 @@ public sealed class NotchStage : Panel
     protected override Size MeasureOverride(Size availableSize)
     {
         _shape.Measure(availableSize);
-        _barHost.Measure(new Size(BarWidth, _m.NotchSize.Height));
+        _barHost.Measure(new Size(BarWidth, _m.ClosedHeight));
         _bodyHost.Measure(_m.BodySize);
         _peekHost.Measure(_m.PeekSize);
         _pill.Measure(availableSize);
@@ -444,7 +445,7 @@ public sealed class NotchStage : Panel
     {
         double cx = finalSize.Width / 2;
         _shape.Arrange(new Rect(finalSize));
-        _barHost.Arrange(new Rect(cx - BarWidth / 2, 0, BarWidth, _m.NotchSize.Height));
+        _barHost.Arrange(new Rect(cx - BarWidth / 2, 0, BarWidth, _m.ClosedHeight));
         _bodyHost.Arrange(new Rect(cx - _m.BodySize.Width / 2, 0, _m.BodySize.Width, _m.BodySize.Height));
         _peekHost.Arrange(new Rect(cx - _m.PeekSize.Width / 2, 0, _m.PeekSize.Width, _m.PeekSize.Height));
         _pill.Arrange(PillHomeIn(finalSize.Width));   // finalSize: Bounds isn't updated yet during arrange

@@ -154,11 +154,14 @@ public sealed class RoundAction : SpringControl
     private Color? _tint;
     private bool _enabled = true;
 
-    public RoundAction(IClock clock, string title, Color? tint, Action action) : base(clock)
+    /// 76 × 36 (the stopwatch's); the timer's are 84 × 34.
+    public RoundAction(IClock clock, string title, Color? tint, Action action, double width = 76, double height = 36) : base(clock)
     {
         _title = title; _tint = tint; _action = action; _hover = Spring(0);
-        Width = 76; Height = 36; Cursor = new Cursor(StandardCursorType.Hand);
+        Width = width; Height = height; Cursor = new Cursor(StandardCursorType.Hand);
     }
+    public Color? Tint => _tint;
+    public void Press() { if (_enabled) _action(); }
 
     public string Title => _title;
     public bool Enabled => _enabled;
@@ -176,10 +179,11 @@ public sealed class RoundAction : SpringControl
     public override void Render(DrawingContext ctx)
     {
         double h = _enabled ? V(_hover.Value(Now)) : 0, s = 1 + 0.04 * h;
-        var r = new Rect(38 - 38 * s, 18 - 18 * s, 76 * s, 36 * s);
+        double w = Width, ht = Height, cx = w / 2, cy = ht / 2;
+        var r = new Rect(cx - cx * s, cy - cy * s, w * s, ht * s);
         var tint = _tint ?? LT.Wash;
-        ctx.DrawRectangle(new SolidColorBrush(tint.WithOpacity(0.12 + 0.08 * h)), null, r, 18 * s, 18 * s);
+        ctx.DrawRectangle(new SolidColorBrush(tint.WithOpacity(0.12 + 0.08 * h)), null, r, cy * s, cy * s);
         var t = Text(_title, 12.5, _tint ?? (_enabled ? LT.Text : LT.Faint), FontWeight.SemiBold);
-        ctx.DrawText(t, new Point(38 - t.Width / 2, 18 - t.Height / 2));
+        ctx.DrawText(t, new Point(cx - t.Width / 2, cy - t.Height / 2));
     }
 }

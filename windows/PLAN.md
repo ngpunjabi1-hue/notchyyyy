@@ -88,6 +88,17 @@ Voice notes (on-device Whisper, English and Hinglish), the Agent tab (Claude, Co
   looks. Updates follow the Mac's rhythm (launch, hourly, stepping away; install after 15 s idle; "Updated to …"
   bubble). Unsigned: nothing is code-signed yet, so a browser download of Setup.exe would show SmartScreen's
   warning; the PowerShell line doesn't (it doesn't mark the download as from the internet).
+- **Timer (the Mac's 1.7)**: the Stopwatch tab has a "Stopwatch | Timer" switch (remembered). Set the time with the
+  chevrons or ↑ ↓, or a quick start (1 min … 1 h), with an optional label; a ring empties as the time passes, with
+  Pause / Resume, Cancel and +1 / +5 min (Space and R as on the Mac; while the label field has the keyboard they're
+  its). While it runs, the closed pill keeps Sprout on the left and counts down on the right (accent in the last 10 s,
+  dimmed when paused; it comes before the stopwatch and the music bars). When it runs out: Windows' calendar-reminder
+  chime up to three times 1.5 s apart (no haptics on Windows laptops) and the "Time's up" bubble (+1 min, Done; 150 s).
+  It survives a relaunch or an update (%APPDATA%\Notchyyyy\timer.json); one that ran out while Notchyyyy was closed,
+  within ten minutes, comes back finished and says so. Rolling figures are drawn as outlines: text snaps to whole
+  pixels, which made the slow end of each roll move in one-pixel steps (measured frame by frame).
+- **The closed pill is 28 pt tall on Windows** (32 before; the open header stays 32), so it covers less of the
+  browser tabs and title bars under it. The hover area is unchanged, so it's no harder to open.
 - **Raw Skia drawing applies the current opacity itself** (Sprout, the record, the colour field): without it the big
   Sprout stayed fully opaque while Home cross-faded away (an old bug from step 4, found frame by frame in step 6).
 

@@ -106,7 +106,7 @@ public sealed class ExpandedBody : Grid
     private ClipboardView? _clipboard;
     private AppsView? _apps;
     private TodayView? _today;
-    private StopwatchView? _stopwatch;
+    private ClockView? _stopwatch;
     private SystemView? _system;
     private Control Content(Tab tab) => tab switch
     {
@@ -115,7 +115,7 @@ public sealed class ExpandedBody : Grid
         Tab.Clipboard => _clipboard ??= new ClipboardView(_m, _clock),
         Tab.Apps => _apps ??= new AppsView(_m, _clock),
         Tab.Today => _today ??= new TodayView(_m, _clock),
-        Tab.Stopwatch => _stopwatch ??= new StopwatchView(_m, _clock),
+        Tab.Stopwatch => _stopwatch ??= new ClockView(_m, _clock),
         Tab.System => _system ??= new SystemView(_m, _clock),
         Tab.Settings => new SettingsView(_m, _clock),
         _ => new TabPlaceholder(tab),
@@ -126,7 +126,10 @@ public sealed class ExpandedBody : Grid
     public ClipboardView? CurrentClipboard => _content.Current as ClipboardView;
     public AppsView? CurrentApps => _content.Current as AppsView;
     public TodayView? CurrentToday => _content.Current as TodayView;
-    public StopwatchView? CurrentStopwatch => _content.Current as StopwatchView;
+    /// The Stopwatch tab (Stopwatch | Timer) when it's on show, and its two halves.
+    public ClockView? CurrentClock => _content.Current as ClockView;
+    public StopwatchView? CurrentStopwatch => CurrentClock?.Stopwatch;
+    public TimerView? CurrentTimer => CurrentClock?.Timer;
     public SystemView? CurrentSystem => _content.Current as SystemView;
 
     public ExpandedBody(NotchModel m, IClock clock)
@@ -194,9 +197,9 @@ public sealed class ExpandedBody : Grid
         _content.Show(Content(tab), now, animate);
     }
 
-    public bool Animating(double now) => _title.Animating(now) || _content.Animating(now) || (CurrentSettings?.Animating(now) ?? false);
+    public bool Animating(double now) => _title.Animating(now) || _content.Animating(now) || (CurrentSettings?.Animating(now) ?? false) || (CurrentClock?.Animating(now) ?? false);
 
-    public void Update(double now) { _title.Update(now); _content.Update(now); CurrentSettings?.Update(now); }
+    public void Update(double now) { _title.Update(now); _content.Update(now); CurrentSettings?.Update(now); CurrentClock?.Update(now); }
 
     private static TextBlock Label(string s, Color c) => new()
     {

@@ -551,6 +551,7 @@ public static class WinSelfTest
                     if (added is not null) sh.Model.Tasks.Delete(added);
                 }
                 // the stopwatch, by its keys
+                sh.Model.Countdown.Mode = Today.ClockMode.Stopwatch;
                 sh.Model.Tab = Tab.Stopwatch;
                 await Wait(0.8);
                 var sv = sh.Stage.Body.CurrentStopwatch;
@@ -699,6 +700,90 @@ public static class WinSelfTest
                 }
                 Keys(0x1B);
                 await Wait(0.8);
+            }
+            // ---- the timer (Mac 1.7): set by keys, started, paused, reset; one runs out, chimes and says so ----
+            {
+                var t = sh.Model.Countdown;
+                async Task ClickAt(Control c, Point local)
+                {
+                    var q = c.TranslatePoint(local, sh.Window)!.Value;
+                    SetCursorPos(rc.L + Px(q.X), rc.T + Px(q.Y));
+                    await Wait(0.25);
+                    Click();
+                    await Wait(0.35);
+                }
+                SetCursorPos(away.X, away.Y);
+                await Wait(0.4);
+                // the closed pill is a little shorter on Windows (28, the open header stays 32)
+                Check("the closed pill is 28 pt tall", Math.Abs(sh.Stage.CurrentHeight - 28) < 0.6, $"{sh.Stage.CurrentHeight:0.0}");
+                t.Reset();
+                t.Duration = 120;
+                sh.Model.Countdown.Mode = Today.ClockMode.Stopwatch;
+                sh.Model.Tab = Tab.Stopwatch;
+                sh.Tracker.Expand();
+                await Wait(1.0);
+                var clockTab = sh.Stage.Body.CurrentClock;
+                if (clockTab is null) Check("the Stopwatch tab has the Stopwatch | Timer switch", false);
+                else
+                {
+                    await ClickAt(clockTab.Switch, clockTab.Switch.OptionCentre(1));
+                    await Wait(0.6);
+                    Check("clicking Timer shows the timer", t.Mode == Today.ClockMode.Timer && clockTab.Current is TimerView);
+                    var tv = clockTab.Timer;
+                    Save(Capture(), Path.Combine(dir, $"{theme}-22-timer-idle.png"));
+                    Keys(0x26);   // ↑
+                    await Wait(0.4);
+                    Check("↑ adds a minute while setting", t.Duration == 180, $"{t.Duration}");
+                    await ClickAt(tv.Seconds, tv.Seconds.UpRect.Center);
+                    Check("the chevron over the seconds adds 5 s", t.Duration == 185, $"{t.Duration}");
+                    Keys(0x20);   // Space
+                    await Wait(1.3);
+                    Check("Space starts it", t.State == Today.TimerState.Running && t.Remaining() < 184.5, $"{t.State}, {t.Remaining():0.0} s left");
+                    Save(Capture(), Path.Combine(dir, $"{theme}-23-timer-running.png"));
+                    Keys(0x20);
+                    await Wait(0.4);
+                    Check("Space pauses it", t.State == Today.TimerState.Paused);
+                    Keys(0x52);   // R
+                    await Wait(0.5);
+                    Check("R resets it", t.State == Today.TimerState.Idle);
+                    // typing a label: Space and R are the text's, not the timer's
+                    await ClickAt(tv.LabelBox, new Point(40, 15));
+                    Check("clicking the label field gives it the keyboard", tv.LabelBox.IsFocused);
+                    Type("Tea");
+                    Keys(0x20); Keys(0x52);   // the real Space and R keys, not typed characters
+                    await Wait(0.4);
+                    Check("typing a label keeps Space and R for the text", t.Label == "Tea r" && t.State == Today.TimerState.Idle, $"'{t.Label}', {t.State}");
+                    Keys(0x0D);   // Enter: done with the label
+                    await Wait(0.3);
+                    // a short one runs out while the notch is open: it chimes; the bubble waits until it closes
+                    int chimes = Chime.Played;
+                    t.QuickStart(2);
+                    await Wait(2.8);
+                    Check("a timer that runs out is finished, and chimes", t.State == Today.TimerState.Finished && Chime.Played > chimes, $"{t.State}, {Chime.Played - chimes} chimes");
+                    Check("…with no bubble while the notch is open", sh.Model.Peeking == Notch.Peek.None);
+                    Save(Capture(), Path.Combine(dir, $"{theme}-24-timer-done.png"));
+                    Keys(0x1B);
+                    await Wait(1.4);
+                    Check("closing it shows the Time's up bubble", sh.Model.Peeking == Notch.Peek.TimerDone && !sh.Model.Expanded && sh.Stage.Peek.Title == "Time's up",
+                        $"{sh.Model.Peeking}, '{sh.Stage.Peek.Title}' / '{sh.Stage.Peek.Detail}'");
+                    Save(Capture(), Path.Combine(dir, $"{theme}-25-timer-bubble.png"));
+                    var done = sh.Stage.Peek.TimerDoneButton;
+                    await ClickAt(done, new Point(done.Bounds.Width / 2, 14));
+                    await Wait(0.6);
+                    Check("Done in the bubble clears it", t.State == Today.TimerState.Idle && sh.Model.Peeking == Notch.Peek.None, $"{t.State}, {sh.Model.Peeking}");
+                    SetCursorPos(away.X, away.Y);
+                    await Wait(0.8);
+                    // running with the notch closed: Sprout on the left, the countdown on the right
+                    t.Label = "";
+                    t.QuickStart(65);
+                    await Wait(1.6);
+                    Check("the closed pill shows the countdown", sh.Model.CountingDown && sh.Model.ShowsBuddy && Math.Abs(sh.Stage.CurrentWidth - sh.Model.ClosedSize.Width) < 1,
+                        $"width {sh.Stage.CurrentWidth:0} of {sh.Model.ClosedSize.Width:0}");
+                    Save(Capture(), Path.Combine(dir, $"{theme}-26-pill-timer.png"));
+                    t.Reset();
+                    t.Mode = Today.ClockMode.Stopwatch;
+                    await Wait(0.6);
+                }
             }
             SetCursorPos(away.X, away.Y);
         }

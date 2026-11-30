@@ -51,8 +51,9 @@ public sealed class BuddyState
     public Func<int> Hour { get; set; } = () => Theme.Wall.Now().Hour;
 }
 
-/// What the peek bubble says: time for water, a cheer after a glass, or that Notchyyyy just updated itself.
-public enum Peek { None, Hydrate, Cheer, Updated }
+/// What the peek bubble says: time for water, a cheer after a glass, that Notchyyyy just updated itself, or that a
+/// timer ran out.
+public enum Peek { None, Hydrate, Cheer, Updated, TimerDone }
 
 /// The state the notch is drawn from. Views listen to <see cref="Changed"/>.
 public sealed class NotchModel
@@ -108,6 +109,8 @@ public sealed class NotchModel
     /// Called with the app's clock (the shell's pointer tick): a bubble left alone tucks itself away.
     public void TickPeek(double now)
     {
+        // a timer that finished while the notch was open says so once it has closed
+        if (_timerDoneAt is { } at && now >= at) { _timerDoneAt = null; ShowTimerDone(now); }
         if (Peeking == Peek.None || now < _peekUntil) return;
         var done = _peekDone;
         EndPeek();
@@ -136,7 +139,17 @@ public sealed class NotchModel
         MusicPlaying ? Sprout.SproutMood.Music :
         Buddy.Hour() >= 23 || Buddy.Hour() < 6 ? Sprout.SproutMood.Sleepy : Sprout.SproutMood.Idle;
 
-    public bool Expanded { get => _expanded; set => Set(ref _expanded, value, nameof(Expanded)); }
+    public bool Expanded
+    {
+        get => _expanded;
+        set
+        {
+            if (_expanded == value) return;
+            // closing on a finished timer: the bubble follows once the close has played (0.6 s)
+            if (!value && Countdown.State == Today.TimerState.Finished && Peeking == Peek.None) _timerDoneAt = Countdown.Clock.Now + 0.6;
+            Set(ref _expanded, value, nameof(Expanded));
+        }
+    }
     public bool Hovering { get => _hovering; set => Set(ref _hovering, value, nameof(Hovering)); }
 
     /// What's playing (Windows' media sessions; the demo track with `--demo`).
@@ -151,6 +164,20 @@ public sealed class NotchModel
     /// The day's tasks (Today) and the stopwatch.
     public global::Notchyyyy.Today.Tasks Tasks { get; } = new();
     public global::Notchyyyy.Today.StopwatchModel Stopwatch { get; } = new(new Motion.SystemClock());
+    /// The countdown timer beside the stopwatch (Mac 1.7).
+    public global::Notchyyyy.Today.Countdown Countdown { get; } = new();
+
+    // ---- a timer ran out ----
+
+    private double? _timerDoneAt;
+
+    /// The "Time's up" bubble, while the notch is closed. Left alone it stays 150 s, then clears the timer.
+    public void ShowTimerDone(double now)
+    {
+        if (Countdown.State != Today.TimerState.Finished || Expanded) return;
+        Theme.Debug.Log("timer: Time's up bubble");
+        ShowPeek(Peek.TimerDone, now, 150, () => { if (Countdown.State == Today.TimerState.Finished) Countdown.Reset(); });
+    }
 
     /// Automatic updates (set by the shell; null in tests).
     public global::Notchyyyy.Updates.Updater? Updater { get; set; }
@@ -169,6 +196,13 @@ public sealed class NotchModel
         };
         // the stopwatch's time shows in the closed pill while it runs
         Stopwatch.Changed += () => Changed?.Invoke("Stopwatch");
+        // so does the timer's countdown; when it runs out, the closed notch swells into the "Time's up" bubble
+        Countdown.Changed += what =>
+        {
+            if (what == "State" && Countdown.State != Today.TimerState.Finished && Peeking == Peek.TimerDone) EndPeek();
+            if (what is "State" or "Added") Changed?.Invoke("Countdown");
+        };
+        Countdown.Finished += () => ShowTimerDone(Countdown.Clock.Now);
     }
 
     /// Music is playing (follows <see cref="Media"/>; tests may set it directly).
@@ -177,6 +211,9 @@ public sealed class NotchModel
     /// Windows laptops have no notch: a slim pill centred at the top of the screen, like the Mac app on
     /// screens without one. Its height is also the open body's header row.
     public Size NotchSize { get; } = new(180, 32);
+    /// The closed pill is a little shorter than the open header (28, not 32), so it covers less of the windows
+    /// under it (browser tabs, title bars).
+    public double ClosedHeight => 28;
     public Size BodySize { get; } = new(700, 300);
     public double PillGap => 10;
     public double PillHeight => 42;
@@ -186,19 +223,23 @@ public sealed class NotchModel
     /// A menu is open: its items can sit outside the notch, so don't collapse.
     public bool MenuOpen { get; set; }
 
-    public bool LiveActivity => Prefs.Shared.LiveActivity && (MusicPlaying || Stopwatch.Running);
-    /// The stopwatch runs and live activities are on: its icon and time take the pill (the Mac's CollapsedBar.timing).
-    public bool Timing => Prefs.Shared.LiveActivity && Stopwatch.Running;
+    public bool LiveActivity => Prefs.Shared.LiveActivity && (MusicPlaying || Stopwatch.Running || Countdown.Counting);
+    /// A timer runs (or is paused): its countdown takes the right of the pill, Sprout stays on the left; it comes
+    /// before the stopwatch and the music bars (the Mac's CollapsedBar.countingDown).
+    public bool CountingDown => Prefs.Shared.LiveActivity && Countdown.Counting;
+    /// The stopwatch runs and live activities are on: its icon and time take the pill (the Mac's CollapsedBar.timing),
+    /// unless a timer is counting down.
+    public bool Timing => Prefs.Shared.LiveActivity && Stopwatch.Running && !CountingDown;
     /// Sprout sits in the pill unless the stopwatch's icon needs the place.
     public bool ShowsBuddy => Prefs.Shared.Buddy && !Timing;
     /// something shows in the closed pill: a live activity, or Sprout
     public bool Activity => LiveActivity || Prefs.Shared.Buddy;
     /// room the live activity needs beside the pill's centre
-    public double Extra => Timing ? 124 : 92;   // the time needs a little more room than an icon
+    public double Extra => Timing || CountingDown ? 124 : 92;   // a time needs a little more room than an icon
 
     /// The closed pill's size (it swells a little under the pointer).
     public Size ClosedSize => new(NotchSize.Width + 12 + (Activity ? Extra : 0) + (Hovering ? 16 : 0),
-                                  NotchSize.Height + (Hovering ? 5 : 0));
+                                  ClosedHeight + (Hovering ? 5 : 0));
 
     private void Set(ref bool field, bool value, string name)
     {
