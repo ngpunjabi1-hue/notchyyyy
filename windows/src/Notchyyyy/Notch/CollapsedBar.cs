@@ -21,7 +21,38 @@ public sealed class CollapsedBar : Control
     private double _countSince = double.NegativeInfinity;
     private bool _counting;
 
-    public CollapsedBar(NotchModel m, IClock clock) { _m = m; _clock = clock; }
+    // "Zz" while Sprout sleeps in the pill: fading and growing in (or out) over 0.6 s
+    private bool _zzOn;
+    private double _zzFrom, _zzAt = double.NegativeInfinity;
+
+    public CollapsedBar(NotchModel m, IClock clock)
+    {
+        _m = m; _clock = clock;
+        // falling asleep (stepping away, night) isn't an event the bar hears: look twice a second
+        Avalonia.Threading.DispatcherTimer.Run(() => { CheckSleep(); return true; }, TimeSpan.FromSeconds(0.5));
+    }
+
+    /// Sprout asleep in the pill with nothing else on the right: the Zz show (the Mac's SleepingZz, the right slot's
+    /// last choice: the water ring, music bars, the timer and the stopwatch all come first).
+    public bool Asleep(double now) => Prefs.Shared.Buddy && !_m.LiveActivity && !_m.Water.DueSoon && _m.BuddyMood(now) == Sprout.SproutMood.Sleepy;
+
+    /// How much of the Zz shows (0…1, eased).
+    public double ZzAmount(double now)
+    {
+        double u = Math.Clamp((now - _zzAt) / 0.6, 0, 1), e = u < 0.5 ? 2 * u * u : 1 - Math.Pow(-2 * u + 2, 2) / 2;   // ease in-out
+        return _zzFrom + ((_zzOn ? 1 : 0) - _zzFrom) * e;
+    }
+
+    /// Starts the Zz fading in or out when sleep starts or ends (the shell checks twice a second; tests call it).
+    public void CheckSleep()
+    {
+        double now = _clock.Now;
+        bool asleep = Asleep(now);
+        if (asleep == _zzOn) return;
+        _zzFrom = ZzAmount(now);
+        _zzOn = asleep; _zzAt = now;
+        Refresh();
+    }
 
     /// Set by the stage while the bar can be seen; the bars only animate then.
     public bool Live
@@ -35,7 +66,8 @@ public sealed class CollapsedBar : Control
 
     private void Tick()
     {
-        if (_ticking || !_live || !(_m.MusicPlaying || _m.Timing || (_m.CountingDown && (_m.Countdown.State == Today.TimerState.Running || _count.Rolling(_clock.Now) || _clock.Now - _countSince < 0.3)))) return;
+        bool zz = _zzOn || _clock.Now - _zzAt < 0.6;
+        if (_ticking || !_live || !(zz || _m.MusicPlaying || _m.Timing || (_m.CountingDown && (_m.Countdown.State == Today.TimerState.Running || _count.Rolling(_clock.Now) || _clock.Now - _countSince < 0.3)))) return;
         var top = TopLevel.GetTopLevel(this);
         if (top is null) return;
         _ticking = true;
@@ -72,6 +104,7 @@ public sealed class CollapsedBar : Control
                 }
                 Icons.Draw(ctx, IconKind.Drop, c, 8, PeekBubble.WaterBlue);
             }
+            else DrawZz(ctx, _clock.Now);
             return;
         }
         double h = Bounds.Height, inset = 6 + 12;   // the bar's padding, then inset from the rounded ends
@@ -121,6 +154,39 @@ public sealed class CollapsedBar : Control
         }
         Tick();
     }
+
+    /// A small z then a bigger Z, bottom-aligned 1 pt apart, each breathing on its own beat (lifting up to 2 pt and
+    /// brightening), the Z 3 pt higher; light grey. Drawn as outlines so the slow lift is smooth, not pixel steps.
+    private void DrawZz(DrawingContext ctx, double now)
+    {
+        double amount = ZzAmount(now);
+        if (amount <= 0.004) return;
+        double inset = 6 + 12, cx = Bounds.Width - inset - 12, baseY = Bounds.Height / 2 + 6;
+        var face = new Typeface(LT.Ui, FontStyle.Normal, FontWeight.Heavy);
+        var z = new FormattedText("z", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, 9, Brushes.White);
+        var Z = new FormattedText("Z", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, 12.5, Brushes.White);
+        double total = z.Width + 1 + Z.Width, left = cx - total / 2;
+        // it grows from its bottom-left corner as it fades in (0.6 → 1)
+        double sc = 0.6 + 0.4 * amount;
+        Point Grow(Point p) => new(left + (p.X - left) * sc, baseY + (p.Y - baseY) * sc);
+        ZzShown = amount;
+        for (int i = 0; i < 2; i++)
+        {
+            var f = i == 0 ? z : Z;
+            double ph = (now * 0.5 + i * 0.35) % 1, lift = Math.Sin(ph * Math.PI) * 2 + i * 3;
+            double a = (0.45 + 0.45 * Math.Sin(ph * Math.PI)) * amount;
+            double x = i == 0 ? left : left + z.Width + 1;
+            var g = f.BuildGeometry(new Point(0, 0));
+            if (g is null) continue;
+            // bottom-aligned on the baseline of the pair, lifted, then grown with the pair
+            var at = Grow(new Point(x, baseY - f.Baseline - lift));
+            g.Transform = new MatrixTransform(Matrix.CreateScale(sc, sc) * Matrix.CreateTranslation(at.X, at.Y));
+            ctx.DrawGeometry(new SolidColorBrush(Color.FromRgb(217, 217, 217), a), null, g);
+        }
+        Tick();
+    }
+    /// How much of the Zz was drawn last (for tests).
+    public double ZzShown { get; private set; }
 
     /// The countdown's text this frame and where it sits (for tests).
     public string CountdownText => _count.Text;

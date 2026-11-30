@@ -27,7 +27,8 @@ function Shot([string]$name) {
     $g.Dispose(); $bmp.Dispose()
 }
 function Start-App([string]$log, [string[]]$extra) {
-    Start-Process -FilePath $App -ArgumentList (@('--dark', '--mute', '--settings-dir', $settings, '--log', $log) + $extra) -PassThru
+    # no --dark / --light: those test flags make the timer read-only, and this test is about what it saves
+    Start-Process -FilePath $App -ArgumentList (@('--mute', '--settings-dir', $settings, '--log', $log) + $extra) -PassThru
 }
 function Stop-App($p) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 800 }
 function LogText([string]$f) { if (Test-Path $f) { Get-Content $f -Raw } else { '' } }

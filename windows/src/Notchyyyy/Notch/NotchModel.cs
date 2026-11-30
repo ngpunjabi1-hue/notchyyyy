@@ -119,6 +119,9 @@ public sealed class NotchModel
 
     public BuddyState Buddy { get; } = new();
 
+    /// The battery, as Sprout feels it (the shell reads Windows' power status every 2 s; none on the Mac preview).
+    public Sprout.Battery Battery { get; } = new(new Sprout.NoBattery(), new Motion.SystemClock());
+
     /// Asked during setup (plan step 11); Home greets you by it. `--name` stands in for it in tests.
     public string UserName { get; set; } = Theme.Debug.Value("--name") ?? Prefs.Shared.UserName;
     public string FirstName => UserName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
@@ -135,7 +138,9 @@ public sealed class NotchModel
         Hovering ? Sprout.SproutMood.Happy :
         Buddy.Typing ? Sprout.SproutMood.Running :
         now < Buddy.WakeUntil ? Sprout.SproutMood.Surprised :
+        Battery.JustPlugged(now) ? Sprout.SproutMood.Charging :
         Buddy.Away ? Sprout.SproutMood.Sleepy :
+        Battery.Low ? Sprout.SproutMood.Tired :
         MusicPlaying ? Sprout.SproutMood.Music :
         Buddy.Hour() >= 23 || Buddy.Hour() < 6 ? Sprout.SproutMood.Sleepy : Sprout.SproutMood.Idle;
 

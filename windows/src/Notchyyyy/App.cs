@@ -156,6 +156,15 @@ public sealed class Shell
         if (Prefs.Shared.Buddy) Senses.Start();
         Prefs.Shared.Changed += name => { if (name == nameof(Prefs.Buddy)) { if (Prefs.Shared.Buddy) Senses.Start(); else Senses.Stop(); } };
 
+        // the battery, as Sprout feels it (low: tired; just plugged in: a bolt): Windows' power status every 2 s
+#if WINDOWS
+        Model.Battery.Source = new Sprout.WinBattery();
+#endif
+        Model.Battery.Clock = Clock;
+        Model.Battery.Poll();
+        Theme.Debug.Log($"battery: {(Model.Battery.Level is { } lv ? $"{lv:P0}, {(Model.Battery.OnPower ? "on power" : "on battery")}" : "none")}");
+        DispatcherTimer.Run(() => { Model.Battery.Poll(); return true; }, TimeSpan.FromSeconds(2));
+
         // water: checked three times a minute; the bubble shows only while the notch is closed
         DispatcherTimer.Run(() => { MaybeRemind(); return true; }, TimeSpan.FromSeconds(20));
         // the heads-up ring in the minute before a reminder

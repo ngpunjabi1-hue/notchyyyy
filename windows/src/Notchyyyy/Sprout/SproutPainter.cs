@@ -169,12 +169,13 @@ public static class SproutPainter
         double step = Math.Abs(Math.Sin(phase)), beat = Math.Abs(Math.Sin(t * 6));
         double lift = w.Happy * hop * 4 + w.Cheer * jump * 10 + w.Love * jump * 4 + w.Running * step * 6 + w.Music * beat * 2.2;
         double sy = 1 + w.Idle * Math.Sin(t * 2.1) * 0.015 + w.Sleepy * Math.Sin(t * 1.1) * 0.02 + w.Surprised * 0.04
-                    + (w.Cheer + w.Love) * 0.06 * (jump - 0.4) - w.Running * 0.07 * (1 - step) - w.Music * 0.025 * (1 - beat);
+                    + (w.Cheer + w.Love) * 0.06 * (jump - 0.4) - w.Running * 0.07 * (1 - step) - w.Music * 0.025 * (1 - beat)
+                    + w.Petted * 0.035 * Math.Sin(t * 16) - w.Tired * (0.04 - Math.Sin(t * 1.3) * 0.012);   // a happy squish; a slow, sagging breath
         sy -= squash;
         double sx = 1 / Math.Max(sy, 0.6);
         // leaning toward the pointer, swaying when dizzy or to music, leaning into a run; all pivot on the floor
-        double calm = 1 - w.Dizzy, sway = Math.Sin(t * 4.6), groove = Math.Sin(t * 3);
-        double angle = (gaze.X * 7 * calm * (1 - w.Running) + sway * 10 * w.Dizzy + groove * 6 * w.Music + 9 * w.Running) * Math.PI / 180;
+        double calm = 1 - w.Dizzy, sway = Math.Sin(t * 4.6), groove = Math.Sin(t * 3), nuzzle = Math.Sin(t * 8);
+        double angle = (gaze.X * 7 * calm * (1 - w.Running) + sway * 10 * w.Dizzy + groove * 6 * w.Music + 9 * w.Running + nuzzle * 5 * w.Petted) * Math.PI / 180;
         double shift = gaze.X * 3.5 * calm + sway * 3 * w.Dizzy + groove * 1.5 * w.Music + 2 * w.Running;
         double f = FloorY;
         var body = Affine.Translate(-50, -f).Then(Affine.Scale(sx, sy)).Then(Affine.Rotate(angle))
@@ -237,6 +238,7 @@ public static class SproutPainter
                                                         null, SKShaderTileMode.Clamp);
             c.DrawPath(outline, hurt);
         }
+        if (pose.Pale > 0.01) PaleWash(c, outline, gc, k, pose.Pale);
 
         c.Save();
         c.ClipPath(outline, SKClipOperation.Intersect, true);
@@ -359,14 +361,7 @@ public static class SproutPainter
             case SproutMood.Love:        // a heart built from two circles and a turned square, beating
             {
                 double s = (1 + 0.12 * Math.Sin(t * 8)) * k;
-                var hc = new SKPoint(X(top.X + 17 * k), X(top.Y - 6 * k));
-                using var paint = Fill(A(Blush));
-                c.DrawOval(new SKRect(X(hc.X - 4.6 * s), X(hc.Y - 4.6 * s), X(hc.X + 1.0 * s), X(hc.Y + 1.0 * s)), paint);
-                c.DrawOval(new SKRect(X(hc.X - 1 * s), X(hc.Y - 4.6 * s), X(hc.X + 4.6 * s), X(hc.Y + 1.0 * s)), paint);
-                var sq = new SKPath();
-                sq.AddRect(new SKRect(X(-2.8 * s), X(-2.8 * s), X(2.8 * s), X(2.8 * s)));
-                sq.Transform(SKMatrix.CreateRotation((float)(Math.PI / 4)).PostConcat(SKMatrix.CreateTranslation(hc.X, X(hc.Y + 0.4 * s))));
-                c.DrawPath(sq, paint);
+                Heart(c, new SKPoint(X(top.X + 17 * k), X(top.Y - 6 * k)), s, A(Blush));
                 break;
             }
             case SproutMood.Surprised:   // !
@@ -399,6 +394,9 @@ public static class SproutPainter
                     Note(c, b, k * 0.9, A(pal.Rim, a));
                 }
                 break;
+            case SproutMood.Petted or SproutMood.Charging or SproutMood.Tired:
+                NewSign(c, mood, top, k, t, alpha);
+                break;
             case SproutMood.Cheer:       // two little dots popping either side
             {
                 double s = (0.5 + 0.5 * Math.Sin(t * 7)) * 2.4 * k;
@@ -408,6 +406,76 @@ public static class SproutPainter
                 break;
             }
         }
+    }
+
+    /// Low battery: a pale wash over the body, white at the centre to a light grey at the rim.
+    public static void PaleWash(SKCanvas c, SKPath outline, SKPoint centre, double k, double pale)
+    {
+        using var wash = new SKPaint { IsAntialias = true };
+        wash.Shader = SKShader.CreateRadialGradient(centre, (float)(40 * k),
+            new[] { Op(SKColors.White, 0.42 * pale), Op(new SKColor(217, 217, 217), 0.28 * pale) }, null, SKShaderTileMode.Clamp);
+        c.DrawPath(outline, wash);
+    }
+
+    /// The signs that came with the Mac's 1.7.1: hearts floating up (petted), a flickering bolt (charging), a bead of
+    /// sweat sliding down (tired).
+    public static void NewSign(SKCanvas c, SproutMood mood, SKPoint top, double k, double t, double alpha)
+    {
+        float X(double v) => (float)v;
+        switch (mood)
+        {
+            case SproutMood.Petted:      // little hearts floating up, one after another
+                for (int i = 0; i < 3; i++)
+                {
+                    double ph = (t * 0.7 + i / 3.0) % 1;
+                    if (ph < 0) ph += 1;
+                    double a = ph < 0.2 ? ph / 0.2 : 1 - (ph - 0.2) / 0.8;
+                    double x = top.X + new[] { -14.0, 16, 2 }[i] * k + Math.Sin(ph * 7 + i) * 2 * k;
+                    Heart(c, new SKPoint(X(x), X(top.Y + (4 - ph * 22) * k)), (0.85 + ph * 0.45) * k, Op(new SKColor(255, 107, 128), a * alpha));
+                }
+                break;
+            case SproutMood.Charging:    // a lightning bolt, flickering
+            {
+                var b = new SKPoint(X(top.X + 19 * k), X(top.Y - 8 * k));
+                double s = k * 1.55;
+                var bolt = new SKPath();
+                bolt.MoveTo(X(b.X + 1.2 * s), X(b.Y - 6 * s));
+                bolt.LineTo(X(b.X - 3.2 * s), X(b.Y + 0.8 * s));
+                bolt.LineTo(X(b.X - 0.2 * s), X(b.Y + 0.8 * s));
+                bolt.LineTo(X(b.X - 1.4 * s), X(b.Y + 6 * s));
+                bolt.LineTo(X(b.X + 3.2 * s), X(b.Y - 1 * s));
+                bolt.LineTo(X(b.X + 0.2 * s), X(b.Y - 1 * s));
+                bolt.Close();
+                using var paint = Fill(Op(Bolt, (0.7 + 0.3 * Math.Sin(t * 12)) * alpha));
+                c.DrawPath(bolt, paint);
+                break;
+            }
+            case SproutMood.Tired:       // a bead of sweat sliding down the side
+            {
+                double ph = (t * 0.55) % 1;
+                if (ph < 0) ph += 1;
+                double a = ph < 0.15 ? ph / 0.15 : ph < 0.75 ? 1 : 1 - (ph - 0.75) / 0.25;
+                Drop(c, new SKPoint(X(top.X + 27 * k), X(top.Y + (12 + ph * 9) * k)), 1.7 * k, a * alpha);
+                break;
+            }
+        }
+    }
+    public static readonly SKColor Bolt = new(255, 214, 56);
+
+    /// a heart built from two circles and a turned square, filled as one shape (drawn as three, a see-through heart
+    /// showed darker overlaps where its pieces met: seen in the fading hearts)
+    public static void Heart(SKCanvas c, SKPoint hc, double s, SKColor color)
+    {
+        float X(double v) => (float)v;
+        using var paint = Fill(color);
+        var sq = new SKPath();
+        sq.AddRect(new SKRect(X(-2.8 * s), X(-2.8 * s), X(2.8 * s), X(2.8 * s)));
+        sq.Transform(SKMatrix.CreateRotation((float)(Math.PI / 4)).PostConcat(SKMatrix.CreateTranslation(hc.X, X(hc.Y + 0.4 * s))));
+        var heart = new SKPath { FillType = SKPathFillType.Winding };
+        heart.AddOval(new SKRect(X(hc.X - 4.6 * s), X(hc.Y - 4.6 * s), X(hc.X + 1.0 * s), X(hc.Y + 1.0 * s)));
+        heart.AddOval(new SKRect(X(hc.X - 1 * s), X(hc.Y - 4.6 * s), X(hc.X + 4.6 * s), X(hc.Y + 1.0 * s)));
+        heart.AddPath(sq);     // all three wind the same way: filled together, they're one shape
+        c.DrawPath(heart, paint);
     }
 
     /// a quaver: a tilted oval head, a stem and a flag

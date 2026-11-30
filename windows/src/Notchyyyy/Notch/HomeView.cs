@@ -42,7 +42,10 @@ public sealed class HomeView : Canvas
         {
             Interactive = true, HitDepth = 0.74,
             FpsOverride = double.TryParse(global::Notchyyyy.Theme.Debug.Value("--sprout-fps"), System.Globalization.CultureInfo.InvariantCulture, out var f) ? f : null,
-            Source = t => (m.MusicPlaying ? SproutMood.Music : IsNight(m) ? SproutMood.Sleepy : SproutMood.Idle,
+            // its own mood when nothing else (a tap, petting, the pointer) says otherwise: just plugged in, music,
+            // low battery, night (the Mac's Dashboard: charging > music > tired)
+            Source = t => (m.Battery.JustPlugged(t) ? SproutMood.Charging : m.MusicPlaying ? SproutMood.Music
+                           : m.Battery.Low ? SproutMood.Tired : IsNight(m) ? SproutMood.Sleepy : SproutMood.Idle,
                            HomeGaze, m.MusicPlaying, 1),
         };
         // SproutView draws Sprout into its box inset by 11.5 % of a 1.3× canvas: the floor-line maths below

@@ -720,6 +720,9 @@ public static class WinSelfTest
                 t.Duration = 120;
                 sh.Model.Countdown.Mode = Today.ClockMode.Stopwatch;
                 sh.Model.Tab = Tab.Stopwatch;
+                // pinned open while the pointer travels (opened with the pointer away, it closed again before the
+                // first click: seen on the runner)
+                sh.Model.Pinned = true;
                 sh.Tracker.Expand();
                 await Wait(1.0);
                 var clockTab = sh.Stage.Body.CurrentClock;
@@ -728,7 +731,9 @@ public static class WinSelfTest
                 {
                     await ClickAt(clockTab.Switch, clockTab.Switch.OptionCentre(1));
                     await Wait(0.6);
-                    Check("clicking Timer shows the timer", t.Mode == Today.ClockMode.Timer && clockTab.Current is TimerView);
+                    Check("clicking Timer shows the timer", t.Mode == Today.ClockMode.Timer && clockTab.Current is TimerView, $"{t.Mode}, expanded {sh.Model.Expanded}");
+                    if (clockTab.Current is not TimerView) t.Mode = Today.ClockMode.Timer;   // carry on with the rest
+                    await Wait(0.6);
                     var tv = clockTab.Timer;
                     Save(Capture(), Path.Combine(dir, $"{theme}-22-timer-idle.png"));
                     Keys(0x26);   // ↑
@@ -762,6 +767,7 @@ public static class WinSelfTest
                     Check("a timer that runs out is finished, and chimes", t.State == Today.TimerState.Finished && Chime.Played > chimes, $"{t.State}, {Chime.Played - chimes} chimes");
                     Check("…with no bubble while the notch is open", sh.Model.Peeking == Notch.Peek.None);
                     Save(Capture(), Path.Combine(dir, $"{theme}-24-timer-done.png"));
+                    sh.Model.Pinned = false;
                     Keys(0x1B);
                     await Wait(1.4);
                     Check("closing it shows the Time's up bubble", sh.Model.Peeking == Notch.Peek.TimerDone && !sh.Model.Expanded && sh.Stage.Peek.Title == "Time's up",
@@ -784,6 +790,68 @@ public static class WinSelfTest
                     t.Mode = Today.ClockMode.Stopwatch;
                     await Wait(0.6);
                 }
+                sh.Model.Pinned = false;
+            }
+            // ---- Sprout (the Mac's 1.7.1): petting, the battery, Zz ----
+            {
+                SetCursorPos(away.X, away.Y);
+                await Wait(0.6);
+                var bat = sh.Model.Battery;
+                bat.Poll();
+                Log($"INFO battery: {(bat.Level is { } lv ? $"{lv:P0}, {(bat.OnPower ? "on power" : "on battery")}" : "none (no battery on this machine)")}");
+                Check("the battery reads without trouble (none here: Sprout stays calm)", !bat.Low && !bat.JustPlugged(sh.Clock.Now),
+                    $"level {bat.Level?.ToString("P0") ?? "none"}, power {bat.OnPower}");
+
+                // petting: the real pointer rubbing back and forth over Home's Sprout
+                sh.Model.Tab = Tab.Home;
+                sh.Model.Pinned = true;
+                sh.Tracker.Expand();
+                await Wait(1.2);
+                var home = sh.Stage.Body.CurrentHome;
+                if (home is null) Check("Home is showing for petting", false);
+                else
+                {
+                    var big = home.Sprout;
+                    var sc = big.TranslatePoint(new Point(big.BoxSize / 2, big.BoxSize * 0.45), sh.Window)!.Value;
+                    for (int i = 0; i < 48; i++)
+                    {
+                        SetCursorPos(rc.L + Px(sc.X + Math.Sin(i * 0.45) * 40), rc.T + Px(sc.Y));
+                        await Wait(0.035);
+                    }
+                    Check("rubbing the pointer over Sprout pets it", big.CurrentMood(sh.Clock.Now) == Sprout.SproutMood.Petted, $"{big.CurrentMood(sh.Clock.Now)}");
+                    await Wait(0.3);
+                    Save(Capture(), Path.Combine(dir, $"{theme}-27-sprout-petted.png"));
+                    Check("…and Sprout shows it", big.Showing == Sprout.SproutMood.Petted, $"{big.Showing}");
+                }
+                sh.Model.Pinned = false;
+                Keys(0x1B);
+                SetCursorPos(away.X, away.Y);
+                await Wait(1.0);
+
+                // Zz while Sprout sleeps in the closed pill (stepping away)
+                var bar = sh.Stage.GetVisualDescendants().OfType<CollapsedBar>().First();
+                sh.Senses?.Stop();          // the real senses would set "away" back from the real idle time
+                sh.Model.Buddy.Away = true;
+                await Wait(1.6);
+                Check("away, Sprout sleeps and a Zz shows on the right", bar.Asleep(sh.Clock.Now) && bar.ZzShown > 0.9 && sh.Stage.Buddy.Showing == Sprout.SproutMood.Sleepy,
+                    $"asleep {bar.Asleep(sh.Clock.Now)}, Zz {bar.ZzShown:0.00}, Sprout {sh.Stage.Buddy.Showing}");
+                Save(Capture(), Path.Combine(dir, $"{theme}-28-pill-zz.png"));
+                sh.Model.Buddy.Away = false;
+                await Wait(1.0);
+                Check("back, the Zz fades away", !bar.Asleep(sh.Clock.Now) && bar.ZzAmount(sh.Clock.Now) < 0.01);
+                if (Prefs.Shared.Buddy) sh.Senses?.Start();
+
+                // the battery moods, as a laptop would report them
+                bat.Set(0.12, false, sh.Clock.Now);
+                await Wait(1.0);
+                Check("low battery: Sprout is tired", sh.Stage.Buddy.Showing == Sprout.SproutMood.Tired, $"{sh.Stage.Buddy.Showing}");
+                Save(Capture(), Path.Combine(dir, $"{theme}-29-pill-tired.png"));
+                bat.Set(0.13, true, sh.Clock.Now);
+                await Wait(0.8);
+                Check("plugged in: a moment of charging", sh.Stage.Buddy.Showing == Sprout.SproutMood.Charging, $"{sh.Stage.Buddy.Showing}");
+                Save(Capture(), Path.Combine(dir, $"{theme}-30-pill-charging.png"));
+                bat.Poll();          // back to the machine's own reading
+                await Wait(0.4);
             }
             SetCursorPos(away.X, away.Y);
         }

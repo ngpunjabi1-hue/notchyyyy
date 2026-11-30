@@ -76,6 +76,9 @@ public class SproutView : Control, Avalonia.Rendering.ICustomHitTest
     private double _reactionUntil = double.NegativeInfinity, _dizzyUntil = double.NegativeInfinity, _lastTap = double.NegativeInfinity;
     private double _tapAt = double.NegativeInfinity;
     private int _streak;
+    private readonly PetSense _pet = new();
+    /// Petting (rubbing the pointer back and forth over the big Sprout).
+    public PetSense Pet => _pet;
 
     /// Each quick tap escalates: giggle, love, startled, annoyed … and the fifth makes Sprout dizzy.
     public void Poke()
@@ -94,6 +97,7 @@ public class SproutView : Control, Avalonia.Rendering.ICustomHitTest
     {
         if (now < _dizzyUntil) return SproutMood.Dizzy;
         if (_reaction is { } r && now < _reactionUntil) return r;
+        if (_pet.Petting(now)) return SproutMood.Petted;
         if (_hover) return SproutMood.Happy;
         return Mood;
     }
@@ -103,7 +107,12 @@ public class SproutView : Control, Avalonia.Rendering.ICustomHitTest
         && p.X >= BoxSize * 0.15 && p.X <= BoxSize * 0.85 && p.Y >= BoxSize * 0.22 && p.Y <= BoxSize * HitDepth;
 
     protected override void OnPointerEntered(PointerEventArgs e) { base.OnPointerEntered(e); if (Interactive) _hover = true; }
-    protected override void OnPointerExited(PointerEventArgs e) { base.OnPointerExited(e); _hover = false; }
+    protected override void OnPointerExited(PointerEventArgs e) { base.OnPointerExited(e); _hover = false; _pet.Lift(); }
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (Interactive && _hover) _pet.Stroke(e.GetPosition(this).X, _clock.Now);
+    }
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);

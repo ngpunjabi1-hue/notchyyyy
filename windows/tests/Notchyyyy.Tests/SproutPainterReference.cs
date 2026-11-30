@@ -80,12 +80,13 @@ public static class SproutPainterReference
         double step = Math.Abs(Math.Sin(phase)), beat = Math.Abs(Math.Sin(t * 6));
         double lift = w.Happy * hop * 4 + w.Cheer * jump * 10 + w.Love * jump * 4 + w.Running * step * 6 + w.Music * beat * 2.2;
         double sy = 1 + w.Idle * Math.Sin(t * 2.1) * 0.015 + w.Sleepy * Math.Sin(t * 1.1) * 0.02 + w.Surprised * 0.04
-                    + (w.Cheer + w.Love) * 0.06 * (jump - 0.4) - w.Running * 0.07 * (1 - step) - w.Music * 0.025 * (1 - beat);
+                    + (w.Cheer + w.Love) * 0.06 * (jump - 0.4) - w.Running * 0.07 * (1 - step) - w.Music * 0.025 * (1 - beat)
+                    + w.Petted * 0.035 * Math.Sin(t * 16) - w.Tired * (0.04 - Math.Sin(t * 1.3) * 0.012);
         sy -= squash;
         double sx = 1 / Math.Max(sy, 0.6);
         // leaning toward the pointer, swaying when dizzy or to music, leaning into a run; all pivot on the floor
-        double calm = 1 - w.Dizzy, sway = Math.Sin(t * 4.6), groove = Math.Sin(t * 3);
-        double angle = (gaze.X * 7 * calm * (1 - w.Running) + sway * 10 * w.Dizzy + groove * 6 * w.Music + 9 * w.Running) * Math.PI / 180;
+        double calm = 1 - w.Dizzy, sway = Math.Sin(t * 4.6), groove = Math.Sin(t * 3), nuzzle = Math.Sin(t * 8);
+        double angle = (gaze.X * 7 * calm * (1 - w.Running) + sway * 10 * w.Dizzy + groove * 6 * w.Music + 9 * w.Running + nuzzle * 5 * w.Petted) * Math.PI / 180;
         double shift = gaze.X * 3.5 * calm + sway * 3 * w.Dizzy + groove * 1.5 * w.Music + 2 * w.Running;
         double f = FloorY;
         var body = Affine.Translate(-50, -f).Then(Affine.Scale(sx, sy)).Then(Affine.Rotate(angle))
@@ -139,6 +140,7 @@ public static class SproutPainterReference
                                                         null, SKShaderTileMode.Clamp);
             c.DrawPath(outline, hurt);
         }
+        if (pose.Pale > 0.01) SproutPainter.PaleWash(c, outline, gc, k, pose.Pale);
 
         c.Save();
         c.ClipPath(outline, SKClipOperation.Intersect, true);
@@ -249,6 +251,9 @@ public static class SproutPainterReference
         float X(double v) => (float)v;
         switch (mood)
         {
+            case SproutMood.Petted or SproutMood.Charging or SproutMood.Tired:
+                SproutPainter.NewSign(c, mood, top, k, t, 1);
+                break;
             case SproutMood.Sleepy:      // three short lying pills drifting up
                 for (int i = 0; i < 3; i++)
                 {
@@ -267,13 +272,16 @@ public static class SproutPainterReference
             {
                 double s = (1 + 0.12 * Math.Sin(t * 8)) * k;
                 var hc = new SKPoint(X(top.X + 17 * k), X(top.Y - 6 * k));
+                // one path, as the Mac fills it (Path with two ellipses and the turned square)
                 using var paint = Fill(Blush);
-                c.DrawOval(new SKRect(X(hc.X - 4.6 * s), X(hc.Y - 4.6 * s), X(hc.X + 1.0 * s), X(hc.Y + 1.0 * s)), paint);
-                c.DrawOval(new SKRect(X(hc.X - 1 * s), X(hc.Y - 4.6 * s), X(hc.X + 4.6 * s), X(hc.Y + 1.0 * s)), paint);
                 var sq = new SKPath();
                 sq.AddRect(new SKRect(X(-2.8 * s), X(-2.8 * s), X(2.8 * s), X(2.8 * s)));
                 sq.Transform(SKMatrix.CreateRotation((float)(Math.PI / 4)).PostConcat(SKMatrix.CreateTranslation(hc.X, X(hc.Y + 0.4 * s))));
-                c.DrawPath(sq, paint);
+                var heart = new SKPath { FillType = SKPathFillType.Winding };
+                heart.AddOval(new SKRect(X(hc.X - 4.6 * s), X(hc.Y - 4.6 * s), X(hc.X + 1.0 * s), X(hc.Y + 1.0 * s)));
+                heart.AddOval(new SKRect(X(hc.X - 1 * s), X(hc.Y - 4.6 * s), X(hc.X + 4.6 * s), X(hc.Y + 1.0 * s)));
+                heart.AddPath(sq);
+                c.DrawPath(heart, paint);
                 break;
             }
             case SproutMood.Surprised:   // !

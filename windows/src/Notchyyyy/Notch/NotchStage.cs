@@ -55,6 +55,7 @@ public sealed class NotchStage : Panel
         model.Media.Clock = clock;
         model.Stopwatch.Clock = clock;
         model.Countdown.Clock = clock;
+        model.Battery.Clock = clock;
         var c = model.ClosedSize;
         _w = new SpringValue(c.Width); _h = new SpringValue(c.Height);
         _top = new SpringValue(6); _bottom = new SpringValue(10);

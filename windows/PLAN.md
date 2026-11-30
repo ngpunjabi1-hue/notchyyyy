@@ -97,6 +97,13 @@ Voice notes (on-device Whisper, English and Hinglish), the Agent tab (Claude, Co
   It survives a relaunch or an update (%APPDATA%\Notchyyyy\timer.json); one that ran out while Notchyyyy was closed,
   within ten minutes, comes back finished and says so. Rolling figures are drawn as outlines: text snaps to whole
   pixels, which made the slow end of each roll move in one-pixel steps (measured frame by frame).
+- **More life for Sprout (the Mac's 1.7.1)**: rub the pointer back and forth over Home's Sprout to pet it (blissed
+  eyes, a blush, a squishy wiggle, hearts floating up). The battery, read with GetSystemPowerStatus every 2 s (a
+  slower check could miss most of the five seconds after plugging in; desktops have none and nothing changes):
+  unplugged at 20 % or less Sprout goes pale and droopy with a bead of sweat; just plugged in, a flickering bolt. While
+  the closed pill's Sprout sleeps (away, or at night) a soft "Zz" breathes on the right, the slot's last choice.
+  Hearts are filled as one shape (drawn as three, the fading ones showed darker overlaps); the Zz are outlines so
+  their slow breathing doesn't step a pixel at a time. `--fake-battery 0.12` and `--fake-plug` as on the Mac.
 - **The closed pill is 28 pt tall on Windows** (32 before; the open header stays 32), so it covers less of the
   browser tabs and title bars under it. The hover area is unchanged, so it's no harder to open.
 - **Raw Skia drawing applies the current opacity itself** (Sprout, the record, the colour field): without it the big

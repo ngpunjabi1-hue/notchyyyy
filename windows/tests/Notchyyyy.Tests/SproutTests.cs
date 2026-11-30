@@ -16,7 +16,8 @@ namespace Notchyyyy.Tests;
 public class SproutTests
 {
     static readonly SproutMood[] All = { SproutMood.Idle, SproutMood.Happy, SproutMood.Sleepy, SproutMood.Thirsty, SproutMood.Cheer,
-        SproutMood.Running, SproutMood.Hurt, SproutMood.Surprised, SproutMood.Love, SproutMood.Dizzy, SproutMood.Music };
+        SproutMood.Running, SproutMood.Hurt, SproutMood.Surprised, SproutMood.Love, SproutMood.Dizzy, SproutMood.Music,
+        SproutMood.Petted, SproutMood.Charging, SproutMood.Tired };
 
     static string Out(string name)
     {
@@ -37,7 +38,7 @@ public class SproutTests
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
         var views = All.Select(m => new SproutView(clock, 68) { Mood = m, Headphones = headphones }).ToList();
         foreach (var v in views) row.Children.Add(v);
-        var win = new Window { Width = 11 * 72 + 40, Height = 140, Content = new Border { Background = new SolidColorBrush(LT.Bg), Child = row } };
+        var win = new Window { Width = All.Length * 72 + 40, Height = 140, Content = new Border { Background = new SolidColorBrush(LT.Bg), Child = row } };
         win.Show();
         win.SetRenderScaling(2);
         // let the head-phones and gaze settle, then a moment between blinks
@@ -151,6 +152,14 @@ public class SproutTests
             ("hover beats typing", (m, t) => { m.Hovering = true; m.Buddy.Typing = true; }, SproutMood.Happy),
             ("cheer beats hover", (m, t) => { m.Hovering = true; m.Buddy.CheerUntil = t + 5; }, SproutMood.Cheer),
             ("typing beats music", (m, t) => { m.Buddy.Typing = true; m.MusicPlaying = true; }, SproutMood.Running),
+            // the battery (the Mac's 1.7.1): low is tired, just plugged in is charging
+            ("low battery", (m, t) => m.Battery.Set(0.12, false, t), SproutMood.Tired),
+            ("just plugged in", (m, t) => { m.Battery.Set(0.4, false, t - 1); m.Battery.Set(0.4, true, t); }, SproutMood.Charging),
+            ("plugged in beats away", (m, t) => { m.Buddy.Away = true; m.Battery.Set(0.4, false, t - 1); m.Battery.Set(0.4, true, t); }, SproutMood.Charging),
+            ("away beats low battery", (m, t) => { m.Buddy.Away = true; m.Battery.Set(0.1, false, t); }, SproutMood.Sleepy),
+            ("low battery beats music", (m, t) => { m.MusicPlaying = true; m.Battery.Set(0.1, false, t); }, SproutMood.Tired),
+            ("waking beats plugged in", (m, t) => { m.Buddy.WakeUntil = t + 5; m.Battery.Set(0.4, false, t - 1); m.Battery.Set(0.4, true, t); }, SproutMood.Surprised),
+            ("low battery beats night", (m, t) => { m.Buddy.Hour = () => 1; m.Battery.Set(0.15, false, t); }, SproutMood.Tired),
         };
         var dir = Out("buddy");
         foreach (var (name, set, expect) in cases)
