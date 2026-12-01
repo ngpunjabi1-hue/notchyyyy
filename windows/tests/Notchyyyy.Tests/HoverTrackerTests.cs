@@ -103,9 +103,11 @@ public class HoverTrackerTests
         Assert.True(m.Expanded);
     }
 
+    /// 56 pt either side of the closed pill's 120 pt middle (Windows has no camera notch: the Mac's is 180), i.e. 4 pt
+    /// past the edge of the pill with Sprout in it, as before; 6 pt below it.
     [Theory]
-    [InlineData(146, 12, true)]
-    [InlineData(147, 12, false)]
+    [InlineData(116, 12, true)]
+    [InlineData(117, 12, false)]
     [InlineData(0, 38, true)]
     [InlineData(0, 38.5, false)]
     public void HotZoneIs56PtEitherSideAnd6PtBelow(double x, double y, bool hot)

@@ -442,7 +442,7 @@ public sealed class NotchStage : Panel
         return availableSize;
     }
 
-    private double BarWidth => _m.NotchSize.Width + 12 + _m.Extra;
+    private double BarWidth => _m.ClosedCore + 12 + _m.Extra;
 
     protected override Size ArrangeOverride(Size finalSize)
     {

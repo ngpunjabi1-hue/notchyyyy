@@ -63,7 +63,7 @@ public sealed class HoverTracker
         }
         else
         {
-            double w = _m.NotchSize.Width + 112, h = _m.ClosedHeight + 10;
+            double w = _m.ClosedCore + 112, h = _m.ClosedHeight + 10;   // the same margin round the narrower pill
             bool inside = Math.Abs(p.X) <= w / 2 && p.Y >= -2 && p.Y <= h;
             if (!inside) _needsExit = false;
             bool hot = inside && !_needsExit;

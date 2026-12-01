@@ -186,7 +186,7 @@ public class SproutTests
                 var px = new byte[fb.RowBytes * fb.Size.Height];
                 System.Runtime.InteropServices.Marshal.Copy(fb.Address, px, 0, px.Length);
                 int lit = 0;
-                double barsX = 410 + (180 + 12 + 92) / 2.0 - 18 - 12;   // centre of the trailing slot (pt)
+                double barsX = 410 + (120 + 12 + 92) / 2.0 - 18 - 12;   // centre of the trailing slot (pt)
                 for (int y = 6 * 2; y < 26 * 2; y++)
                 for (int x = (int)((barsX - 10) * 2); x < (int)((barsX + 10) * 2); x++)
                     if (px[y * fb.RowBytes + x * 4 + 1] > 60) lit++;

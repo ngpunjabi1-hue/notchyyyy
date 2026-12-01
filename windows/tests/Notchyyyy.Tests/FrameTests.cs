@@ -141,7 +141,7 @@ public class FrameTests
         for (int y = 8; y < 24; y++)
         for (int x = (int)Cx - 318; x < (int)Cx - 200; x++)
             if (x > expL + 1 && x < expR - 1 && y < h - bot - 1) header = Math.Max(header, Dist(x, y));
-        int ax = (int)Cx - (int)(rig.M.NotchSize.Width + 12 + rig.M.Extra) / 2 + 18 + 12;   // the art's centre
+        int ax = (int)Cx - (int)(rig.M.ClosedCore + 12 + rig.M.Extra) / 2 + 18 + 12;   // the art's centre
         if (ax > expL + 1 && 16 < h - bot - 1) bar = Dist(ax, 16);
         var (cr, cg, cb) = P((int)Cx, 4);   // the shape's own colour, at its top centre
         return new Measure(t, expL, expR, expB, L, R, B, leaks, ghosts, s.CurrentPour, header, bar, (cr + cg + cb) / 3);
@@ -248,8 +248,8 @@ public class FrameTests
         });
         AssertTracks(ms);
         Assert.InRange(ms.First(m => m.T >= 0.5).B, 32.5, 33.5);      // 28 + 5
-        // Sprout lives in the pill, so it has its activity width: 180 + 12 + 92, +16 on hover, minus the 6 pt flares
-        Assert.InRange(ms.First(m => m.T >= 0.5).R - ms.First(m => m.T >= 0.5).L, 180 + 12 + 92 + 16 - 12 - 0.6, 180 + 12 + 92 + 16 - 12 + 0.6);
+        // Sprout lives in the pill, so it has its activity width: 120 + 12 + 92, +16 on hover, minus the 6 pt flares
+        Assert.InRange(ms.First(m => m.T >= 0.5).R - ms.First(m => m.T >= 0.5).L, 120 + 12 + 92 + 16 - 12 - 0.6, 120 + 12 + 92 + 16 - 12 + 0.6);
         Assert.InRange(ms.Last().B, 27.5, 28.5);   // and relaxes to 28
     }
 

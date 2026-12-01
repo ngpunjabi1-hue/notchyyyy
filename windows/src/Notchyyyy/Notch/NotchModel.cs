@@ -221,6 +221,9 @@ public sealed class NotchModel
     /// The closed pill is a little shorter than the open header (28, not 32), so it covers less of the windows
     /// under it (browser tabs, title bars).
     public double ClosedHeight => 28;
+    /// The closed pill's empty middle, between Sprout and the live activity. On a Mac it covers the camera notch (180);
+    /// Windows laptops have none, so it only has to keep the two sides apart (120), and the pill is that much narrower.
+    public double ClosedCore => 120;
     public Size BodySize { get; } = new(700, 300);
     public double PillGap => 10;
     public double PillHeight => 42;
@@ -245,7 +248,7 @@ public sealed class NotchModel
     public double Extra => Timing || CountingDown ? 124 : 92;   // a time needs a little more room than an icon
 
     /// The closed pill's size (it swells a little under the pointer).
-    public Size ClosedSize => new(NotchSize.Width + 12 + (Activity ? Extra : 0) + (Hovering ? 16 : 0),
+    public Size ClosedSize => new(ClosedCore + 12 + (Activity ? Extra : 0) + (Hovering ? 16 : 0),
                                   ClosedHeight + (Hovering ? 5 : 0));
 
     private void Set(ref bool field, bool value, string name)

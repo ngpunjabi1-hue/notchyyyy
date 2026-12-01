@@ -235,7 +235,7 @@ public sealed class Shell
             HomeView.HomeGaze = new Point(gx / l * r, gy / l * r);
         }
         if (Model.Expanded || !Prefs.Shared.Buddy || pointer is not { } p) return;
-        double bx = -(Model.NotchSize.Width + 12 + Model.Extra) / 2 + 18 + Model.ClosedHeight / 2, by = Model.ClosedHeight / 2;
+        double bx = -(Model.ClosedCore + 12 + Model.Extra) / 2 + 18 + Model.ClosedHeight / 2, by = Model.ClosedHeight / 2;
         double dx = p.X - bx, dy = p.Y - by, len = Math.Max(1, Math.Sqrt(dx * dx + dy * dy)), reach = Math.Min(1, len / 160);
         var g = new Point(Math.Round(dx / len * reach * 6) / 6, Math.Round(dy / len * reach * 6) / 6);
         if (g != Model.Buddy.Gaze) { Model.Buddy.Gaze = g; Stage.Kick(); }

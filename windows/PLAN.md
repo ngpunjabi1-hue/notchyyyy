@@ -127,6 +127,8 @@ Voice notes (on-device Whisper, English and Hinglish), the Agent tab (Claude, Co
   middle until a first bubble had come and gone. It takes none now unless a bubble shows (found by the wider picker).
 - **The closed pill is 28 pt tall on Windows** (32 before; the open header stays 32), so it covers less of the
   browser tabs and title bars under it. The hover area is unchanged, so it's no harder to open.
+- **…and narrower**: its empty middle is 120 pt, not the Mac's 180 (which covers the camera notch Windows laptops
+  don't have): 224 pt with Sprout, 256 with a timer or the stopwatch. The hover area keeps the same 56 pt either side.
 - **Raw Skia drawing applies the current opacity itself** (Sprout, the record, the colour field): without it the big
   Sprout stayed fully opaque while Home cross-faded away (an old bug from step 4, found frame by frame in step 6).
 
