@@ -230,15 +230,17 @@ public static class WinSelfTest
             }
             Check("closed again looks like before it opened (nothing left behind)", diff2 < 20, $"{diff2} pixels differ outside the pill");
 
-            // the cursor position is read correctly at the edge of the hot zone (DPI mapping)
-            SetCursorPos(cx + Px(140), rc.T + Px(10));
+            // the cursor position is read correctly at the edge of the hot zone (DPI mapping): 56 pt either side of the
+            // closed pill's middle, worked out from the model so the check follows the pill's size
+            double edge = sh.Model.ClosedCore / 2 + 56;
+            SetCursorPos(cx + Px(edge - 6), rc.T + Px(10));
             await Wait(0.06);
-            Check("hover zone reaches 140 pt right of centre", sh.Model.Hovering || sh.Model.Expanded);
+            Check($"hover zone reaches {edge - 6:0} pt right of centre", sh.Model.Hovering || sh.Model.Expanded);
             SetCursorPos(away.X, away.Y);
             await Wait(1.2);
-            SetCursorPos(cx + Px(152), rc.T + Px(10));
+            SetCursorPos(cx + Px(edge + 6), rc.T + Px(10));
             await Wait(0.5);
-            Check("and stops before 152 pt (zone is ±146)", !sh.Model.Hovering && !sh.Model.Expanded);
+            Check($"and stops before {edge + 6:0} pt (zone is ±{edge:0})", !sh.Model.Hovering && !sh.Model.Expanded);
             SetCursorPos(away.X, away.Y);
             await Wait(1.0);
 
@@ -839,6 +841,8 @@ public static class WinSelfTest
                 // Zz while Sprout sleeps in the closed pill (stepping away)
                 var bar = sh.Stage.GetVisualDescendants().OfType<CollapsedBar>().First();
                 sh.Senses?.Stop();          // the real senses would set "away" back from the real idle time
+                var realHour = sh.Model.Buddy.Hour;
+                sh.Model.Buddy.Hour = () => 14;   // the afternoon: at night Sprout sleeps anyway (a run at 05:00 UTC failed)
                 sh.Model.Buddy.Away = true;
                 await Wait(1.6);
                 Check("away, Sprout sleeps and a Zz shows on the right", bar.Asleep(sh.Clock.Now) && bar.ZzShown > 0.9 && sh.Stage.Buddy.Showing == Sprout.SproutMood.Sleepy,
@@ -847,6 +851,7 @@ public static class WinSelfTest
                 sh.Model.Buddy.Away = false;
                 await Wait(1.0);
                 Check("back, the Zz fades away", !bar.Asleep(sh.Clock.Now) && bar.ZzAmount(sh.Clock.Now) < 0.01);
+                sh.Model.Buddy.Hour = realHour;
                 if (Prefs.Shared.Buddy) sh.Senses?.Start();
 
                 // the battery moods, as a laptop would report them (a pretend source: the app reads it every 2 s)
