@@ -136,16 +136,41 @@ public static class WinSelfTest
             Check("layered", (ex & WS_EX_LAYERED) != 0);
             Check("click-through while closed (WS_EX_TRANSPARENT)", (ex & WS_EX_TRANSPARENT) != 0);
             Check("visible", IsWindowVisible(hwnd));
-            int cx = (rc.L + rc.R) / 2;
-            Check("centred horizontally on the screen", Math.Abs(cx - sw / 2) <= 1, $"window centre {cx}, screen centre {sw / 2}");
-            Check("flush with the top of the screen", rc.T == 0, $"top {rc.T}");
+            int cx = (rc.L + rc.R) / 2, cy = (rc.T + rc.B) / 2;
+            var geo = sh.Stage.Geometry;
+            Log($"INFO edge {geo.Edge}");
+            if (geo.Edge == NotchEdge.Top)
+            {
+                Check("centred horizontally on the screen", Math.Abs(cx - sw / 2) <= 1, $"window centre {cx}, screen centre {sw / 2}");
+                Check("flush with the top of the screen", rc.T == 0, $"top {rc.T}");
+            }
+            else
+            {
+                // flush with its side, centred top to bottom in the work area (clear of the taskbar)
+                var wa = w.Screens.Primary!.WorkingArea;
+                int waMid = wa.Y + wa.Height / 2;
+                Check($"flush with the {geo.Edge.ToString().ToLowerInvariant()} edge of the screen", geo.Edge == NotchEdge.Right ? rc.R == sw : rc.L == 0, $"left {rc.L}, right {rc.R}, screen width {sw}");
+                Check("centred top to bottom in the work area", Math.Abs(cy - waMid) <= 1, $"window centre {cy}, work area centre {waMid}");
+            }
 
             int Px(double dip) => (int)Math.Round(dip * s);
-            var pill = new POINT { X = cx, Y = rc.T + Px(12) };
-            var away = new POINT { X = cx, Y = shh - Px(120) };
-            var body = new POINT { X = cx + Px(200), Y = rc.T + Px(200) };
+            // a point on the stage (DIPs, from its top-left) on screen; and one in the notch's own frame (along its
+            // edge from its middle, depth in from the edge), so the checks below follow whichever edge it's on
+            POINT OnStage(Point p) => new() { X = rc.L + Px(p.X), Y = rc.T + Px(p.Y) };
+            POINT InNotch(double u, double v) => OnStage(geo.ToStage(u, v));
+            Point NotchAt(int x, int y) => geo.ToNotch(new Point((x - rc.L) / s, (y - rc.T) / s));
+            var (ba, bd) = sh.Model.BodyExtent;
+            var bodyAt = geo.Place(sh.Model.BodySize).TopLeft;     // the open body's top-left on the stage (its content is upright)
+            var pill = InNotch(0, 12);
+            var away = geo.Edge switch
+            {
+                NotchEdge.Right => new POINT { X = Px(120), Y = shh / 2 },
+                NotchEdge.Left => new POINT { X = sw - Px(120), Y = shh / 2 },
+                _ => new POINT { X = cx, Y = shh - Px(120) },
+            };
+            var body = InNotch(ba * 0.28, bd * 0.66);
             // a spot of plain background in the open body: below Home's cards, clear of the rounded corner
-            var plain = new POINT { X = cx + Px(250), Y = rc.T + Px(288) };
+            var plain = OnStage(bodyAt + new Point(600, 288));
 
             // closed: the pill is drawn, and clicks pass straight through it
             SetCursorPos(away.X, away.Y);
@@ -154,7 +179,8 @@ public static class WinSelfTest
             var under = GetAncestor(WindowFromPoint(pill), 2);
             Check("closed: a click on the pill goes to the window behind", under != hwnd, $"hwnd under pill {under}, ours {hwnd}");
             var closed = Capture(); Save(closed, Path.Combine(dir, $"{theme}-1-closed.png"));
-            var (pr, pg, pb) = closed.At(cx, rc.T + Px(3));
+            var dot = InNotch(0, 3);
+            var (pr, pg, pb) = closed.At(dot.X, dot.Y);
             Check("closed pill is drawn in black", pr + pg + pb <= 6, $"pixel {pr},{pg},{pb}");
 
             // transparency: with the window hidden, everything outside the pill must look exactly the same
@@ -168,7 +194,8 @@ public static class WinSelfTest
             for (int y = rc.T; y < Math.Min(rc.B, shh); y += 2)
             for (int x = Math.Max(rc.L, 0); x < Math.Min(rc.R, sw); x += 2)
             {
-                bool inPill = Math.Abs(x - cx) <= Px(160) && y - rc.T <= Px(40);
+                var n = NotchAt(x, y);
+                bool inPill = Math.Abs(n.X) <= 160 && n.Y <= 40;
                 if (inPill) continue;
                 compared++;
                 var a = shown.At(x, y); var b = hidden.At(x, y);
@@ -195,8 +222,9 @@ public static class WinSelfTest
 
             // text is smoothed in grayscale: no red/blue sub-pixel fringes on the neutral "Home" label
             int fringe = 0;
-            for (int y = rc.T + Px(8); y < rc.T + Px(24); y++)
-            for (int x = rc.L + Px(14 + 18 + 70); x < rc.L + Px(14 + 18 + 115); x++)
+            var label = OnStage(bodyAt + new Point(14 + 18 + 10, 8));
+            for (int y = label.Y; y < label.Y + Px(16); y++)
+            for (int x = label.X; x < label.X + Px(45); x++)
             {
                 var (r, g, b) = open.At(x, y);
                 fringe = Math.Max(fringe, Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)));
@@ -220,11 +248,11 @@ public static class WinSelfTest
             // the closed pill's own live content (Sprout breathing and blinking, a breathing Zz when the runner has been
             // idle a minute, music bars) is allowed to move: anything left behind by the open notch would be outside it
             var cs = sh.Model.ClosedSize;
-            int pillHalf = Px(cs.Width / 2 + 4), pillBottom = rc.T + Px(cs.Height + 4);
             for (int y = rc.T; y < Math.Min(rc.B, shh); y += 2)
             for (int x = Math.Max(rc.L, 0); x < Math.Min(rc.R, sw); x += 2)
             {
-                if (y < pillBottom && Math.Abs(x - cx) <= pillHalf) continue;
+                var n = NotchAt(x, y);
+                if (n.Y < cs.Height + 4 && Math.Abs(n.X) <= cs.Width / 2 + 4) continue;
                 var a = after.At(x, y); var b = closed.At(x, y);
                 if (Math.Abs(a.r - b.r) + Math.Abs(a.g - b.g) + Math.Abs(a.b - b.b) > 30) diff2++;
             }
@@ -233,12 +261,14 @@ public static class WinSelfTest
             // the cursor position is read correctly at the edge of the hot zone (DPI mapping): 56 pt either side of the
             // closed pill's middle, worked out from the model so the check follows the pill's size
             double edge = sh.Model.ClosedCore / 2 + 56;
-            SetCursorPos(cx + Px(edge - 6), rc.T + Px(10));
+            var inZone = InNotch(edge - 6, 10);
+            SetCursorPos(inZone.X, inZone.Y);
             await Wait(0.06);
-            Check($"hover zone reaches {edge - 6:0} pt right of centre", sh.Model.Hovering || sh.Model.Expanded);
+            Check($"hover zone reaches {edge - 6:0} pt from the pill's middle", sh.Model.Hovering || sh.Model.Expanded);
             SetCursorPos(away.X, away.Y);
             await Wait(1.2);
-            SetCursorPos(cx + Px(edge + 6), rc.T + Px(10));
+            var outZone = InNotch(edge + 6, 10);
+            SetCursorPos(outZone.X, outZone.Y);
             await Wait(0.5);
             Check($"and stops before {edge + 6:0} pt (zone is ±{edge:0})", !sh.Model.Hovering && !sh.Model.Expanded);
             SetCursorPos(away.X, away.Y);
@@ -720,8 +750,8 @@ public static class WinSelfTest
                 }
                 SetCursorPos(away.X, away.Y);
                 await Wait(0.4);
-                // the closed pill is a little shorter on Windows (28, the open header stays 32)
-                Check("the closed pill is 28 pt tall", Math.Abs(sh.Stage.CurrentHeight - 28) < 0.6, $"{sh.Stage.CurrentHeight:0.0}");
+                // the closed pill's depth: 28 at the top on Windows (the open header stays 32), 30 on a side
+                Check($"the closed pill is {sh.Model.ClosedHeight:0} pt deep", Math.Abs(sh.Stage.CurrentHeight - sh.Model.ClosedHeight) < 0.6, $"{sh.Stage.CurrentHeight:0.0}");
                 t.Reset();
                 t.Duration = 120;
                 sh.Model.Countdown.Mode = Today.ClockMode.Stopwatch;
@@ -845,7 +875,7 @@ public static class WinSelfTest
                 sh.Model.Buddy.Hour = () => 14;   // the afternoon: at night Sprout sleeps anyway (a run at 05:00 UTC failed)
                 sh.Model.Buddy.Away = true;
                 await Wait(1.6);
-                Check("away, Sprout sleeps and a Zz shows on the right", bar.Asleep(sh.Clock.Now) && bar.ZzShown > 0.9 && sh.Stage.Buddy.Showing == Sprout.SproutMood.Sleepy,
+                Check("away, Sprout sleeps and a Zz shows at the pill's end", bar.Asleep(sh.Clock.Now) && bar.ZzShown > 0.9 && sh.Stage.Buddy.Showing == Sprout.SproutMood.Sleepy,
                     $"asleep {bar.Asleep(sh.Clock.Now)}, Zz {bar.ZzShown:0.00}, Sprout {sh.Stage.Buddy.Showing}");
                 Save(Capture(), Path.Combine(dir, $"{theme}-28-pill-zz.png"));
                 sh.Model.Buddy.Away = false;

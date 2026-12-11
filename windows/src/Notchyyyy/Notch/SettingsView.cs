@@ -106,6 +106,10 @@ public sealed class SettingsView : Grid
         Row("Icon size", null, new ScaleSlider(_clock, 0.8, 1.3, 8, 13, false, () => P.IconScale, v => P.IconScale = v)));
 
     private Control Behaviour() => Rows(
+        // the edge it lives on (Windows has no camera notch, and the top is where tabs and title bars are)
+        Row("Notch position", "The edge of the screen it lives on",
+            new Segmented<NotchEdge>(_clock, new[] { NotchEdge.Left, NotchEdge.Right }, e => e.ToString(),
+                () => P.Edge == NotchEdge.Top ? NotchEdge.Right : P.Edge, e => P.Edge = e)),
         Row("Open on hover", "How quickly the notch opens",
             new Segmented<HoverSpeed>(_clock, Enum.GetValues<HoverSpeed>(), h => h.ToString(), () => P.HoverSpeed, h => P.HoverSpeed = h)),
         Row("Live activity", "Media and timers in the closed pill", new Toggle(_clock, () => P.LiveActivity, v => P.LiveActivity = v)),

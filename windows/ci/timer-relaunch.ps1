@@ -16,13 +16,13 @@ function Check([string]$name, [bool]$ok, [string]$detail = '') {
 }
 
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-# the top of the screen around the notch only
+# the right edge of the screen around the notch only (its default place on Windows)
 function Shot([string]$name) {
     $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-    $w = [Math]::Min(1000, $b.Width); $h = 220
+    $w = [Math]::Min(1000, $b.Width); $h = [Math]::Min(800, $b.Height)
     $bmp = New-Object System.Drawing.Bitmap $w, $h
     $g = [System.Drawing.Graphics]::FromImage($bmp)
-    $g.CopyFromScreen((New-Object System.Drawing.Point(($b.X + ($b.Width - $w) / 2), $b.Y)), [System.Drawing.Point]::Empty, (New-Object System.Drawing.Size($w, $h)))
+    $g.CopyFromScreen((New-Object System.Drawing.Point(($b.X + $b.Width - $w), ($b.Y + ($b.Height - $h) / 2))), [System.Drawing.Point]::Empty, (New-Object System.Drawing.Size($w, $h)))
     $bmp.Save((Join-Path $Out $name), [System.Drawing.Imaging.ImageFormat]::Png)
     $g.Dispose(); $bmp.Dispose()
 }

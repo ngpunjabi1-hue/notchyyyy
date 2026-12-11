@@ -41,6 +41,12 @@ public enum HoverSpeed { Instant, Normal, Relaxed }
 
 public enum WaterInterval { M30 = 30, M45 = 45, M60 = 60, M90 = 90 }
 
+/// <summary>
+/// Which screen edge the notch lives on. The Mac's notch is at the top; on Windows it sits on the right edge by default
+/// (the top of the screen is where tabs and title bars are), or the left. Top stays for the tests and `--edge top`.
+/// </summary>
+public enum NotchEdge { Top, Right, Left }
+
 /// Who lives in the notch (the Mac's Character, 1.8): Sprout, the cat, the cloud and the ghost.
 public enum Character { Sprout, Cat, Cloud, Ghost }
 
@@ -86,6 +92,7 @@ public sealed class Prefs
     private WaterInterval _waterInterval = WaterInterval.M60;
     private int _waterGoal = 8;
     private Character _character = Character.Sprout;
+    private NotchEdge _edge = NotchEdge.Right;
 
     public Accent Accent { get => _accent; set => Set(ref _accent, value); }
     public Appearance Appearance { get => _appearance; set => Set(ref _appearance, value); }
@@ -97,6 +104,9 @@ public sealed class Prefs
     public List<string> HiddenTabs { get => _hiddenTabs; set => Set(ref _hiddenTabs, value ?? new()); }
     /// Sprout (or the chosen character) lives in the closed pill.
     public bool Buddy { get => _buddy; set => Set(ref _buddy, value); }
+    /// The screen edge the notch lives on (right by default; Settings › Behaviour offers right and left).
+    [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter))]
+    public NotchEdge Edge { get => _edge; set => Set(ref _edge, value); }
     /// Who lives in the notch (saved by name; one that can't be chosen yet reads as Sprout).
     [System.Text.Json.Serialization.JsonConverter(typeof(CharacterJson))]
     public Character Character
@@ -143,7 +153,7 @@ public sealed class Prefs
     public void Reset()
     {
         Accent = Accent.Indigo; Appearance = Appearance.Dark; TextScale = 1; IconScale = 1; HoverSpeed = HoverSpeed.Normal;
-        Haptics = true; LiveActivity = true; HiddenTabs = new(); Buddy = true; Character = Character.Sprout;
+        Haptics = true; LiveActivity = true; HiddenTabs = new(); Buddy = true; Character = Character.Sprout; Edge = NotchEdge.Right;
         WaterReminders = true; WaterInterval = WaterInterval.M60; WaterGoal = 8; AutoUpdate = true;
     }
 
@@ -178,6 +188,7 @@ public sealed class Prefs
         // test flags: `--character cat`, `--accent orange` (handy for renders)
         if (Enum.TryParse<Character>(Debug.Value("--character"), true, out var ch)) p.Character = ch;
         if (Enum.TryParse<Accent>(Debug.Value("--accent"), true, out var ac)) p.Accent = ac;
+        if (Enum.TryParse<NotchEdge>(Debug.Value("--edge"), true, out var ed)) p.Edge = ed;
         p._loading = false;
         p.Path_ = path;
         // the app's own settings are read-only under test flags; a file a test names explicitly is always writable

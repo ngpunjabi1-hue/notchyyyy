@@ -24,7 +24,7 @@ public class SettingsTests
         public readonly Window Win;
         public Rig(SettingsPage page, double scale = 1)
         {
-            Prefs.Shared.Reset();
+            TestSetup.ResetPrefs();
             SettingsView.LastPage = page;
             M.Tab = Tab.Settings;
             Stage = new NotchStage(M, Clock) { Width = 820, Height = 430 };
@@ -46,7 +46,7 @@ public class SettingsTests
         public Point At(Control c, Point p) => c.TranslatePoint(p, Win)!.Value;
         public void Click(Point p) { Win.MouseMove(p); Win.MouseDown(p, MouseButton.Left); Win.MouseUp(p, MouseButton.Left); Run(Clock.Now + 0.5); }
         public void ClickSidebar(SettingsPage p) => Click(At(S.Sidebar, new Point(70, SettingsSidebar.Y((int)p) + 16)));
-        public void Dispose() { Prefs.Shared.Changed -= Stage.ApplySetting; Win.Close(); Prefs.Shared.Reset(); }
+        public void Dispose() { Prefs.Shared.Changed -= Stage.ApplySetting; Win.Close(); TestSetup.ResetPrefs(); }
     }
 
     static string Out(string name)

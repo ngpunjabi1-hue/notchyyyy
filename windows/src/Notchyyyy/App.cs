@@ -46,7 +46,8 @@ public sealed class App : Application
 /// <summary>Builds the notch and its window, runs the hover tracker, and handles the debug flags.</summary>
 public sealed class Shell
 {
-    public const double StageWidth = 820, StageHeight = 430;
+    /// The stage (the overlay's content) for the edge in use: room for the open body, the tab bar and hover zones.
+    public Size StageSize => NotchGeometry.StageFor(Model.Edge);
 
     public NotchModel Model { get; } = new();
     public IClock Clock { get; } = new SystemClock();
@@ -55,7 +56,7 @@ public sealed class Shell
     public Window Window { get; }
     /// When each pointer tick ran (self-tests read it to report timer health).
     public List<double> TickTimes { get; } = new();
-    /// Set by self-tests: stands in for the real pointer.
+    /// Set by self-tests: stands in for the real pointer, in the notch's own frame (along its edge, depth from it).
     public Point? FakePointer { get; set; }
     public bool UseFakePointer { get; set; }
 
@@ -74,7 +75,7 @@ public sealed class Shell
 #else
             : new Media.NoMediaSource();
 #endif
-        Stage = new NotchStage(Model, Clock) { Width = StageWidth, Height = StageHeight };
+        Stage = new NotchStage(Model, Clock) { Width = StageSize.Width, Height = StageSize.Height };
         Model.Media.Start(source);
         // the clipboard: Windows' own (copies are watched from launch); on the Mac preview, samples with --sample
         Model.Clips.Start(OperatingSystem.IsWindows()
@@ -111,6 +112,7 @@ public sealed class Shell
             if (name == nameof(Prefs.Appearance) && Application.Current is { } app)
                 app.RequestedThemeVariant = LT.Light ? ThemeVariant.Light : ThemeVariant.Dark;
             if (name == nameof(Prefs.UserName)) Model.UserName = Prefs.Shared.UserName;
+            if (name == nameof(Prefs.Edge)) ChangeEdge();
             Stage.ApplySetting(name);
         };
         // Screenshot / Record on Home: close the notch so it isn't in the shot, then open Windows' own Snipping Tool
@@ -125,11 +127,13 @@ public sealed class Shell
             DispatcherTimer.Run(() =>
             {
                 if (UseFakePointer && TickTimes.Count < 4000) TickTimes.Add(Clock.Now);
-                var p = UseFakePointer ? FakePointer : _pointer.Read(Stage);
+                // the pointer on the stage, and in the notch's own frame (what the hover zones are made of)
+                var onStage = UseFakePointer ? (FakePointer is { } f ? Stage.Geometry.ToStage(f.X, f.Y) : null) : _pointer.Read(Stage);
+                var p = UseFakePointer ? FakePointer : onStage is { } sp ? Stage.Geometry.ToNotch(sp) : null;
                 Model.Countdown.Check(Clock.Now);   // a timer that has run out finishes (and says so)
                 Model.TickPeek(Clock.Now);      // a bubble left alone tucks itself away
                 Tracker.Tick(p);
-                LookAt(p);
+                LookAt(onStage, p);
                 return true;
             }, TimeSpan.FromMilliseconds(16), DispatcherPriority.Input);
             StartStep11();
@@ -223,20 +227,24 @@ public sealed class Shell
 
     /// The little Sprout's eyes follow the pointer when it's near the top of the screen (the Mac's track()):
     /// a direction from Sprout, stronger up to 160 pt away, in steps of 1/6 so it doesn't redraw for every pixel.
-    private void LookAt(Point? pointer)
+    private void LookAt(Point? onStage, Point? pointer)
     {
         // the big Sprout on Home follows the pointer anywhere on screen: a direction from between its eyes,
         // stronger the farther away (up to 0.9 × its size)
-        if (Model.Expanded && pointer is { } q && Stage.Body.CurrentHome is { } home)
+        if (Model.Expanded && onStage is { } q && Stage.Body.CurrentHome is { } home)
         {
             var e = home.EyesInBody();
-            double ex = q.X + Model.BodySize.Width / 2, ey = q.Y;     // the pointer in open-body coordinates
+            var bodyAt = Stage.Geometry.Place(Model.BodySize).TopLeft;
+            double ex = q.X - bodyAt.X, ey = q.Y - bodyAt.Y;     // the pointer in open-body coordinates
             double gx = ex - e.X, gy = ey - e.Y, l = Math.Max(1, Math.Sqrt(gx * gx + gy * gy)), r = Math.Min(1, l / (HomeView.SproutSize * 0.9));
             HomeView.HomeGaze = new Point(gx / l * r, gy / l * r);
         }
         if (Model.Expanded || !Prefs.Shared.Buddy || pointer is not { } p) return;
+        // Sprout's centre in the notch's frame (its slot at the start of the pill), and the pointer's direction from
+        // it turned back onto the screen (on a side, "along" is down the screen)
         double bx = -(Model.ClosedCore + 12 + Model.Extra) / 2 + 18 + Model.ClosedHeight / 2, by = Model.ClosedHeight / 2;
-        double dx = p.X - bx, dy = p.Y - by, len = Math.Max(1, Math.Sqrt(dx * dx + dy * dy)), reach = Math.Min(1, len / 160);
+        var d = Stage.Geometry.DirToStage(p.X - bx, p.Y - by);
+        double dx = d.X, dy = d.Y, len = Math.Max(1, Math.Sqrt(dx * dx + dy * dy)), reach = Math.Min(1, len / 160);
         var g = new Point(Math.Round(dx / len * reach * 6) / 6, Math.Round(dy / len * reach * 6) / 6);
         if (g != Model.Buddy.Gaze) { Model.Buddy.Gaze = g; Stage.Kick(); }
     }
@@ -245,7 +253,7 @@ public sealed class Shell
     {
         var w = new Window
         {
-            Width = StageWidth, Height = StageHeight, CanResize = false, ShowInTaskbar = false, Topmost = true,
+            Width = StageSize.Width, Height = StageSize.Height, CanResize = false, ShowInTaskbar = false, Topmost = true,
             WindowDecorations = WindowDecorations.None, ShowActivated = false,
             TransparencyLevelHint = new[] { WindowTransparencyLevel.Transparent },
             Background = Brushes.Transparent, Title = "Notchyyyy",
@@ -256,10 +264,54 @@ public sealed class Shell
         {
             Overlay.Prepare(w);
             Overlay.SetClickThrough(w, true);
-            if (w.Screens.Primary is { } s)
-                w.Position = new PixelPoint(s.Bounds.X + (int)Math.Round((s.Bounds.Width - StageWidth * s.Scaling) / 2), s.Bounds.Y);
+            Place(w);
         };
         return w;
+    }
+
+    /// The overlay on its edge: at the top, centred on the screen's top; on a side, flush with that edge and centred
+    /// in the work area (clear of the taskbar).
+    private void Place(Window w)
+    {
+        if (w.Screens.Primary is not { } s) return;
+        var size = StageSize;
+        int pw = (int)Math.Round(size.Width * s.Scaling), ph = (int)Math.Round(size.Height * s.Scaling);
+        var b = s.Bounds; var wa = s.WorkingArea;
+        int cy = wa.Y + (wa.Height - ph) / 2;
+        w.Position = Model.Edge switch
+        {
+            NotchEdge.Right => new PixelPoint(b.X + b.Width - pw, cy),
+            NotchEdge.Left => new PixelPoint(b.X, cy),
+            _ => new PixelPoint(b.X + (b.Width - pw) / 2, b.Y),
+        };
+    }
+
+    /// Another edge chosen in Settings: the notch closes first (so the open panel never jumps away from under the
+    /// pointer), then moves to the new edge.
+    private void ChangeEdge()
+    {
+        bool open = Model.Expanded;
+        if (open) { Model.Pinned = false; Tracker.Collapse(); }
+        DispatcherTimer.RunOnce(() => { Model.Edge = Prefs.Shared.Edge; MoveToEdge(); }, TimeSpan.FromSeconds(open ? 0.45 : 0.01));
+    }
+
+    /// The window and the stage take the edge's size and place.
+    private void MoveToEdge()
+    {
+        var size = StageSize;
+        Stage.Width = size.Width; Stage.Height = size.Height;
+        if (_preview) { PlaceStageInPreview(); return; }
+        Window.Width = size.Width; Window.Height = size.Height;
+        Place(Window);
+    }
+
+    /// The preview (Mac): the stage against the matching edge of the framed stand-in desktop.
+    private void PlaceStageInPreview()
+    {
+        var e = Model.Edge;
+        Stage.HorizontalAlignment = e == NotchEdge.Right ? Avalonia.Layout.HorizontalAlignment.Right
+            : e == NotchEdge.Left ? Avalonia.Layout.HorizontalAlignment.Left : Avalonia.Layout.HorizontalAlignment.Center;
+        Stage.VerticalAlignment = e == NotchEdge.Top ? Avalonia.Layout.VerticalAlignment.Top : Avalonia.Layout.VerticalAlignment.Center;
     }
 
     private Window MakePreview()
@@ -281,8 +333,7 @@ public sealed class Shell
                     },
                 },
         };
-        Stage.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center;
-        Stage.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top;
+        PlaceStageInPreview();
         var root = new Grid { Children = { backdrop, Stage } };
         return new Window
         {

@@ -18,6 +18,15 @@ public sealed class CollapsedBar : Control
     private bool _live, _ticking;
     // the timer's countdown, rolling down a figure at a time (the Mac's NotchCountdown: 12 pt semibold)
     private readonly RollText _count = new(12, FontWeight.SemiBold);
+    // on a side the pill is only 30 deep: the countdown is a little smaller, and smaller still for a long time
+    private readonly RollText _countSide = new(10.5, FontWeight.SemiBold), _countSideSmall = new(9, FontWeight.SemiBold);
+
+    /// The pill runs down a side of the screen (its content stacks: Sprout first, the live activity at the end).
+    private bool Vertical => _m.Edge != NotchEdge.Top;
+    private const double Inset = 6 + 12;   // the bar's padding, then inset from the rounded ends
+    /// The centre of the start slot (Sprout, or the artwork) and of the end slot (the live activity).
+    private Point Lead => Vertical ? new Point(Bounds.Width / 2, Inset + 12) : new Point(Inset + 12, Bounds.Height / 2);
+    private Point Trail => Vertical ? new Point(Bounds.Width / 2, Bounds.Height - Inset - 12) : new Point(Bounds.Width - Inset - 12, Bounds.Height / 2);
     private double _countSince = double.NegativeInfinity;
     private bool _counting;
 
@@ -87,7 +96,7 @@ public sealed class CollapsedBar : Control
             // only in the minute before a water reminder, as a heads-up (with Sprout on the left)
             if (Prefs.Shared.Buddy && _m.Water.DueSoon)
             {
-                var c = new Point(Bounds.Width - (6 + 12) - 12, Bounds.Height / 2);
+                var c = Trail;
                 double f = Math.Min(1, _m.Water.Count / (double)Math.Max(1, _m.Water.Goal)), r = 7;
                 ctx.DrawEllipse(null, new Pen(new SolidColorBrush(Colors.White.WithOpacity(0.14)), 2), c, r, r);
                 if (f > 0.001)
@@ -107,43 +116,54 @@ public sealed class CollapsedBar : Control
             else DrawZz(ctx, _clock.Now);
             return;
         }
-        double h = Bounds.Height, inset = 6 + 12;   // the bar's padding, then inset from the rounded ends
+        double h = Bounds.Height, inset = Inset;
         double now = _clock.Now;
 
         if (_m.CountingDown)
         {
             // a timer: Sprout stays on the left (the art, if Sprout is off and music plays); the countdown on the
             // right, in the accent for the last ten seconds, dimmed while paused
-            if (!Prefs.Shared.Buddy && _m.MusicPlaying) DrawArt(ctx, inset, h);
+            if (!Prefs.Shared.Buddy && _m.MusicPlaying) DrawArt(ctx);
             var cd = _m.Countdown;
             double left = cd.Remaining(now);
-            _count.Set(Today.Countdown.Compact(left), now, -1, changedAt: cd.State == Today.TimerState.Running ? RollText.SecondTurned(now, left) : null);
+            // on a side an hour or more reads "1h59" (the pill is only 30 deep), seconds again in the last hour
+            string shown = Vertical ? Today.Countdown.Narrow(left) : Today.Countdown.Compact(left);
+            // on a side: centred in the end slot, at a size that fits the pill's depth
+            var roll = !Vertical ? _count : _countSide.Width(shown) <= Bounds.Width - 4 ? _countSide : _countSideSmall;
+            roll.Set(shown, now, -1, changedAt: cd.State == Today.TimerState.Running ? RollText.SecondTurned(now, left) : null);
+            if (Vertical) _count.Set(shown, now, -1, animate: false);   // CountdownText reads the same text
             var ink = cd.State == Today.TimerState.Running && left <= 10 ? LT.AccentOf(Prefs.Shared.Accent) : Color.FromRgb(235, 235, 235);
             if (cd.State == Today.TimerState.Paused) ink = ink.WithOpacity(0.45);
             // it fades in as it arrives (0.25 s)
             ink = ink.WithOpacity(1 - Math.Pow(1 - Math.Clamp((now - _countSince) / 0.25, 0, 1), 3));
-            CountdownRect = new Rect(Bounds.Width - inset - _count.Width(_count.Text), 0, _count.Width(_count.Text), h);
-            _count.Draw(ctx, CountdownRect.X, h / 2, ink, now);
+            double tw = roll.Width(roll.Text);
+            CountdownRect = Vertical
+                ? new Rect(Trail.X - tw / 2, Trail.Y - roll.Height / 2, tw, roll.Height)
+                : new Rect(Bounds.Width - inset - tw, 0, tw, h);
+            roll.Draw(ctx, CountdownRect.X, Vertical ? Trail.Y : h / 2, ink, now);
             Tick();
             return;
         }
         if (_m.Timing)
         {
             // the stopwatch: its icon on the left, the time ("2:05") on the right
-            Icons.Draw(ctx, IconKind.Stopwatch, new Point(inset + 12, h / 2), 13, LT.AccentOf(Prefs.Shared.Accent));
-            var t = new FormattedText(Today.StopwatchModel.Format(_m.Stopwatch.Elapsed(now), centis: false), System.Globalization.CultureInfo.InvariantCulture,
-                FlowDirection.LeftToRight, new Typeface(LT.Ui, FontStyle.Normal, FontWeight.SemiBold), 11.5, new SolidColorBrush(Color.FromRgb(235, 235, 235)));
-            ctx.DrawText(t, new Point(Bounds.Width - inset - t.Width, h / 2 - t.Height / 2));
+            Icons.Draw(ctx, IconKind.Stopwatch, Lead, 13, LT.AccentOf(Prefs.Shared.Accent));
+            string time = Today.StopwatchModel.Format(_m.Stopwatch.Elapsed(now), centis: false);
+            FormattedText T(double size) => new(time, System.Globalization.CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight, new Typeface(LT.Ui, FontStyle.Normal, FontWeight.SemiBold), size, new SolidColorBrush(Color.FromRgb(235, 235, 235)));
+            var t = T(Vertical ? 10.5 : 11.5);
+            if (Vertical && t.Width > Bounds.Width - 4) t = T(9);
+            ctx.DrawText(t, Vertical ? new Point(Trail.X - t.Width / 2, Trail.Y - t.Height / 2) : new Point(Bounds.Width - inset - t.Width, h / 2 - t.Height / 2));
             Tick();
             return;
         }
         var media = _m.Media;
         var a = media.HasTrack ? media.Tint : LT.AccentOf(Prefs.Shared.Accent);
         // leading: the artwork (or a note without one), unless Sprout sits there
-        if (!Prefs.Shared.Buddy) DrawArt(ctx, inset, h);
+        if (!Prefs.Shared.Buddy) DrawArt(ctx);
 
         // trailing: four bars, each on its own beat (MusicBars, scaled 0.85)
-        double cx = Bounds.Width - inset - 12, cy = h / 2, k = 0.85;
+        double cx = Trail.X, cy = Trail.Y, k = 0.85;
         double total = 4 * 2.5 + 3 * 2;
         for (int i = 0; i < 4; i++)
         {
@@ -161,7 +181,7 @@ public sealed class CollapsedBar : Control
     {
         double amount = ZzAmount(now);
         if (amount <= 0.004) return;
-        double inset = 6 + 12, cx = Bounds.Width - inset - 12, baseY = Bounds.Height / 2 + 6;
+        double cx = Trail.X, baseY = Trail.Y + 6;
         var face = new Typeface(LT.Ui, FontStyle.Normal, FontWeight.Heavy);
         var z = new FormattedText("z", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, 9, Brushes.White);
         var Z = new FormattedText("Z", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, 12.5, Brushes.White);
@@ -192,11 +212,11 @@ public sealed class CollapsedBar : Control
     public string CountdownText => _count.Text;
     public Rect CountdownRect { get; private set; }
 
-    private void DrawArt(DrawingContext ctx, double inset, double h)
+    private void DrawArt(DrawingContext ctx)
     {
         var media = _m.Media;
         {
-            var box = new Rect(inset + 1, (h - 22) / 2, 22, 22);
+            var box = new Rect(Lead.X - 11 + (Vertical ? 0 : 1), Lead.Y - 11, 22, 22);
             if (media.Art is { } art)
             {
                 // aspect fill, clipped to a rounded square

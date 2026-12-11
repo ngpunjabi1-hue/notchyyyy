@@ -47,6 +47,9 @@ public sealed class NotchStage : Panel
     private readonly TweenValue _pillFade = new(0);
 
     private bool _frameRequested;
+    // where the notch is (its edge, mapped onto this stage): refreshed as the stage lays out and when the edge changes
+    private NotchGeometry _g;
+    public NotchGeometry Geometry => _g;
 
     /// Called after every animation frame with (time, width, height, ms the update took): the frame log uses it.
     public Action<double, double, double, double>? FrameRendered { get; set; }
@@ -54,6 +57,7 @@ public sealed class NotchStage : Panel
     public NotchStage(NotchModel model, IClock clock)
     {
         _m = model; _clock = clock;
+        _g = model.Geometry;
         model.Media.Clock = clock;
         model.Stopwatch.Clock = clock;
         model.Countdown.Clock = clock;
@@ -74,10 +78,10 @@ public sealed class NotchStage : Panel
         {
             Fps = 60, GazeFollowsMood = true, IsHitTestVisible = false,
             FpsOverride = double.TryParse(Debug.Value("--mini-fps"), System.Globalization.CultureInfo.InvariantCulture, out var mf) ? mf : null,
-            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-            Margin = new Thickness(18, 0, 0, 0), IsVisible = model.ShowsBuddy,
+            IsVisible = model.ShowsBuddy,
             Source = t => (model.BuddyMood(t), model.Buddy.Gaze, model.MusicPlaying, model.Buddy.Pace),
         };
+        PlaceBuddy();
         _barHost.Children.Add(_buddy);
         _bodyHost.Children.Add(_bodyView);
         _peekView = new PeekBubble(model, clock);
@@ -128,9 +132,16 @@ public sealed class NotchStage : Panel
         bool e = _m.Expanded, pk = _m.PeekShown;
         var closed = _m.ClosedSize;
         // open, the body; a bubble, the peek size (rounder: 10 and 24, as on the Mac); otherwise the closed pill
-        double w = e ? _m.BodySize.Width : pk ? _m.PeekSize.Width : closed.Width;
-        double h = e ? _m.BodySize.Height : pk ? _m.PeekSize.Height : closed.Height;
+        // (in the notch's frame: w along its edge, h its depth; on a side the landscape body lies turned)
+        var (bodyAlong, bodyDepth) = _g.Fit(_m.BodySize);
+        var (peekAlong, peekDepth) = _g.Fit(_m.PeekSize);
         double t = e ? 14 : pk ? 10 : 6;
+        // on a side the flares where the shape meets the edge sit at the content's top and bottom, so the shape runs
+        // one flare further each way: its straight sides then hold the whole upright body (at the top, the flares
+        // only take the body's outer 14 pt columns, which are padding)
+        double flares = _g.Side ? 2 * t : 0;
+        double w = e ? bodyAlong + flares : pk ? peekAlong + flares : closed.Width;
+        double h = e ? bodyDepth : pk ? peekDepth : closed.Height;
         double b = e ? 34 : pk ? 24 : (_m.Hovering ? 14 : 10);
 
         switch (what)
@@ -210,6 +221,16 @@ public sealed class NotchStage : Panel
                 break;
             case "Water":   // the heads-up ring before a reminder came or went
                 _barView.Refresh();
+                break;
+            case nameof(NotchModel.Edge):
+                // another edge: the geometry, Sprout's slot and the closed pill follow at once (the shell moves the
+                // window; the notch is closed by then)
+                _g = _m.Geometry;
+                PlaceBuddy();
+                _w.Snap(closed.Width); _h.Snap(closed.Height);
+                _top.Snap(t); _bottom.Snap(b);
+                _barView.InvalidateVisual();
+                InvalidateMeasure(); InvalidateArrange();
                 break;
             case nameof(NotchModel.Hovering):
                 Go(_w, w, LT.Hover, now);
@@ -324,8 +345,7 @@ public sealed class NotchStage : Panel
         ShowBody(true);
         Pour(0.5);
         _bodyView.Opacity = 0.002;
-        var r = ShapeRect;
-        _bodyHost.Clip = NotchShape.Build(r.Translate(new Vector(-_bodyHost.Bounds.X, 0)), CurTop, CurBottom);
+        _bodyHost.Clip = ShapeIn(_bodyHost);
     }
 
     private void ForceFrames(int n)
@@ -367,9 +387,9 @@ public sealed class NotchStage : Panel
         _peekHost.Opacity = _peekShown ? 1 : 0;
         if (_peekShown)
         {
-            double ps = 1 - pp * 0.04, phalf = _m.PeekSize.Width / 2;
+            double ps = 1 - pp * 0.04;
             _peekView.Opacity = 1 - pp;
-            _peekView.RenderTransform = new MatrixTransform(Matrix.CreateTranslation(-phalf, 0) * Matrix.CreateScale(ps, ps) * Matrix.CreateTranslation(phalf, -pp * 10));
+            _peekView.RenderTransform = new MatrixTransform(PourMatrix(_m.PeekSize, ps, pp * 10));
         }
         _peekView.Active = _peekShown;
 
@@ -392,16 +412,34 @@ public sealed class NotchStage : Panel
     /// The body arriving or leaving: fade, settle and drop a few points (GPU-cheap: no blur).
     private void Pour(double pour)
     {
-        double s = 1 - pour * 0.04, half = _m.BodySize.Width / 2;
+        double s = 1 - pour * 0.04;
         _bodyView.Opacity = 1 - pour;
-        _bodyView.RenderTransform = new MatrixTransform(
-            Matrix.CreateTranslation(-half, 0) * Matrix.CreateScale(s, s) * Matrix.CreateTranslation(half, -pour * 10));
+        _bodyView.RenderTransform = new MatrixTransform(PourMatrix(_m.BodySize, s, pour * 10));
+    }
+
+    /// Content pouring in from the edge: scaled by <paramref name="s"/> about the point where it meets the edge,
+    /// and pulled <paramref name="pull"/> points toward the edge (at the top, up; on the right, to the right).
+    private Matrix PourMatrix(Size content, double s, double pull)
+    {
+        var ep = _g.EdgePoint(content);
+        var toward = _g.TowardEdge(pull);
+        return Matrix.CreateTranslation(-ep.X, -ep.Y) * Matrix.CreateScale(s, s) * Matrix.CreateTranslation(ep.X + toward.X, ep.Y + toward.Y);
+    }
+
+    /// The little Sprout's slot in the closed pill: at the top, 18 pt in from the left end; on a side, 18 pt down
+    /// from the top end (the pill runs down the edge, Sprout first).
+    private void PlaceBuddy()
+    {
+        bool side = _g.Side;
+        _buddy.HorizontalAlignment = side ? Avalonia.Layout.HorizontalAlignment.Center : Avalonia.Layout.HorizontalAlignment.Left;
+        _buddy.VerticalAlignment = side ? Avalonia.Layout.VerticalAlignment.Top : Avalonia.Layout.VerticalAlignment.Center;
+        _buddy.Margin = side ? new Thickness(0, 18, 0, 0) : new Thickness(18, 0, 0, 0);
     }
 
     /// The tab bar's resting place: centred, 10 pt below the open body (it doesn't ride the body's spring:
-    /// like the Mac's VStack, it's laid out at the open size at once and animates on its own).
-    private Rect PillHomeIn(double stageWidth) =>
-        new((stageWidth - _pill.TotalWidth) / 2, _m.BodySize.Height + _m.PillGap, _pill.TotalWidth, TabPill.RowHeight);
+    /// like the Mac's VStack, it's laid out at the open size at once and animates on its own). On a side, under the
+    /// body as it lies against the edge.
+    private Rect PillHome() => _g.PillHome(_m.BodySize, _m.PillGap, _pill.TotalWidth, TabPill.RowHeight);
 
     private void UpdatePill(double now)
     {
@@ -412,12 +450,26 @@ public sealed class NotchStage : Panel
         double s = 1 - 0.04 * a, half = _pill.TotalWidth / 2, dy = -28 * a;
         _pill.RenderTransformOrigin = RelativePoint.TopLeft;
         _pill.RenderTransform = new MatrixTransform(Matrix.CreateTranslation(-half, 0) * Matrix.CreateScale(s, s) * Matrix.CreateTranslation(half, dy));
-        var home = PillHomeIn(Bounds.Width);
+        var home = PillHome();
         PillRect = new Rect(home.X + half * (1 - s), home.Y + dy, home.Width * s, home.Height * s);
         _pill.Update(now);
     }
 
-    private Rect ShapeRect => new((Bounds.Width - CurrentWidth) / 2, 0, CurrentWidth, CurrentHeight);
+    /// The shape, in the notch's frame: centred on it along its edge, flush with the edge.
+    private Rect ShapeRect => new(-CurrentWidth / 2, 0, CurrentWidth, CurrentHeight);
+
+    /// The notch silhouette for this frame, mapped onto the stage, then moved into <paramref name="host"/>'s own
+    /// coordinates (null: the stage's).
+    private Geometry ShapeIn(Control? host, bool closed = true)
+    {
+        var g = NotchShape.Build(ShapeRect, CurTop, CurBottom, closed);
+        var m = _g.Map;
+        if (host is not null) m *= Matrix.CreateTranslation(-host.Bounds.X, -host.Bounds.Y);
+        g.Transform = new MatrixTransform(m);
+        return g;
+    }
+    /// Where the shape is on the stage this frame (tests read it).
+    public Rect ShapeBounds => ShapeIn(null).Bounds;
     // everything drawn in one frame reads the same instant, so the clip and the fill never disagree
     private double _now;
     private double CurTop => _top.Value(_now);
@@ -425,33 +477,38 @@ public sealed class NotchStage : Panel
 
     private void UpdateClips()
     {
-        var r = ShapeRect;
-        double t = CurTop, b = CurBottom;
-        if (_barShown) _barHost.Clip = NotchShape.Build(r.Translate(new Vector(-_barHost.Bounds.X, 0)), t, b);
-        if (_bodyShown) _bodyHost.Clip = NotchShape.Build(r.Translate(new Vector(-_bodyHost.Bounds.X, 0)), t, b);
-        if (_peekShown) _peekHost.Clip = NotchShape.Build(r.Translate(new Vector(-_peekHost.Bounds.X, 0)), t, b);
+        if (_barShown) _barHost.Clip = ShapeIn(_barHost);
+        if (_bodyShown) _bodyHost.Clip = ShapeIn(_bodyHost);
+        if (_peekShown) _peekHost.Clip = ShapeIn(_peekHost);
     }
 
     protected override Size MeasureOverride(Size availableSize)
     {
         _shape.Measure(availableSize);
-        _barHost.Measure(new Size(BarWidth, _m.ClosedHeight));
+        _barHost.Measure(BarRect.Size);
         _bodyHost.Measure(_m.BodySize);
         _peekHost.Measure(_m.PeekSize);
         _pill.Measure(availableSize);
         return availableSize;
     }
 
-    private double BarWidth => _m.ClosedCore + 12 + _m.Extra;
+    /// The closed pill's content: its full length along the edge (the live activity's width) by its depth.
+    private double BarLength => _m.ClosedCore + 12 + _m.Extra;
+    private Rect BarRect => _g.Box(BarLength, _m.ClosedHeight);
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        double cx = finalSize.Width / 2;
+        // the geometry follows the stage's real size (finalSize: Bounds isn't updated yet during arrange)
+        if (_m.StageSize != finalSize || _g.Stage != finalSize)
+        {
+            _m.StageSize = finalSize;
+            _g = _m.Geometry;
+        }
         _shape.Arrange(new Rect(finalSize));
-        _barHost.Arrange(new Rect(cx - BarWidth / 2, 0, BarWidth, _m.ClosedHeight));
-        _bodyHost.Arrange(new Rect(cx - _m.BodySize.Width / 2, 0, _m.BodySize.Width, _m.BodySize.Height));
-        _peekHost.Arrange(new Rect(cx - _m.PeekSize.Width / 2, 0, _m.PeekSize.Width, _m.PeekSize.Height));
-        _pill.Arrange(PillHomeIn(finalSize.Width));   // finalSize: Bounds isn't updated yet during arrange
+        _barHost.Arrange(BarRect);
+        _bodyHost.Arrange(_g.Place(_m.BodySize));
+        _peekHost.Arrange(_g.Place(_m.PeekSize));
+        _pill.Arrange(PillHome());
         UpdateClips();
         return finalSize;
     }
@@ -467,16 +524,14 @@ public sealed class NotchStage : Panel
     private void Draw(DrawingContext ctx)
     {
         double now = _now;
-        var r = ShapeRect;
-        double t = CurTop, b = CurBottom;
-        var geom = NotchShape.Build(r, t, b);
+        var geom = ShapeIn(null);
         // closed, the pill is always black; open, it takes the theme's background
         ctx.DrawGeometry(new SolidColorBrush(CurrentFill), null, geom);
         double so = Math.Clamp(_stroke.Value(now), 0, 1);
         if (so > 0.001)
         {
             using (ctx.PushGeometryClip(geom))
-                ctx.DrawGeometry(null, new Pen(new SolidColorBrush(LT.Wash.WithOpacity(0.08 * so)), 1), NotchShape.Build(r, t, b, closed: false));
+                ctx.DrawGeometry(null, new Pen(new SolidColorBrush(LT.Wash.WithOpacity(0.08 * so)), 1), ShapeIn(null, closed: false));
         }
     }
 

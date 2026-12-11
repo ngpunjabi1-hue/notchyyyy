@@ -241,6 +241,12 @@ public sealed class Countdown
         int s = Whole(t);
         return s >= 3600 ? $"{s / 3600}:{s / 60 % 60:00}:{s % 60:00}" : $"{s / 60}:{s % 60:00}";
     }
+    /// 1h05 from an hour up, else 4:59 (the closed pill on a side of the screen, only 30 pt across).
+    public static string Narrow(double t)
+    {
+        int s = Whole(t);
+        return s >= 3600 ? $"{s / 3600}h{s / 60 % 60:00}" : Compact(t);
+    }
     /// 5 min · 1 h · 1 h 30 min · 45 s.
     public static string Spoken(double t)
     {

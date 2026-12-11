@@ -10,7 +10,7 @@ namespace Notchyyyy.Platform;
 /// </summary>
 public interface IPointerSource
 {
-    /// The pointer in DIPs relative to the top centre of <paramref name="stage"/>, y down; null if unknown.
+    /// The pointer in DIPs in <paramref name="stage"/>'s own coordinates (top-left origin, y down); null if unknown.
     Point? Read(Visual stage);
 }
 
@@ -32,7 +32,7 @@ internal sealed class WinPointer : IPointerSource
     public Point? Read(Visual stage)
     {
         if (!GetCursorPos(out var c)) return null;
-        var origin = stage.PointToScreen(new Point(stage.Bounds.Width / 2, 0));
+        var origin = stage.PointToScreen(new Point(0, 0));
         double s = TopLevel.GetTopLevel(stage)?.RenderScaling ?? 1;
         return new Point((c.X - origin.X) / s, (c.Y - origin.Y) / s);
     }
@@ -62,7 +62,7 @@ internal sealed class MacPointer : IPointerSource
     public Point? Read(Visual stage)
     {
         if (Global() is not { } g) return null;
-        var origin = stage.PointToScreen(new Point(stage.Bounds.Width / 2, 0));
+        var origin = stage.PointToScreen(new Point(0, 0));
         return new Point(g.X - origin.X, g.Y - origin.Y);
     }
 }

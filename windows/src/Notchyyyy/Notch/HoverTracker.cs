@@ -7,7 +7,9 @@ namespace Notchyyyy.Notch;
 /// <summary>
 /// Opens the notch when the pointer rests on the pill and closes it soon after the pointer leaves,
 /// a port of the Mac app's <c>track()</c> / <c>expand()</c> / <c>collapse()</c>.
-/// Pointer positions are in DIPs relative to the top centre of the notch, y pointing down.
+/// Pointer positions are in DIPs in the notch's own frame (see <see cref="NotchGeometry"/>): X along its screen edge
+/// from its centre, Y its depth away from the edge. At the top that's relative to the top centre, y down, as on the
+/// Mac; on a side the same zones simply lie along the side.
 /// Time comes from an <see cref="IClock"/>, so tests can step it exactly.
 /// </summary>
 public sealed class HoverTracker
@@ -35,8 +37,8 @@ public sealed class HoverTracker
         // a bubble is up: it takes clicks only inside itself, and the notch doesn't open under it
         if (_m.PeekShown)
         {
-            var ps = _m.PeekSize;
-            bool inBubble = Math.Abs(p.X) <= ps.Width / 2 && p.Y >= -2 && p.Y <= ps.Height;
+            var (pa, pd) = _m.PeekExtent;
+            bool inBubble = Math.Abs(p.X) <= pa / 2 && p.Y >= -2 && p.Y <= pd;
             if (inBubble != _bubbleInteractive) { _bubbleInteractive = inBubble; SetInteractive?.Invoke(inBubble); }
             _expandAt = null;
             if (_m.Hovering) _m.Hovering = false;
@@ -53,9 +55,12 @@ public sealed class HoverTracker
 
         if (_m.Expanded)
         {
-            var b = _m.BodySize;
-            var body = new Rect(-b.Width / 2, 0, b.Width, b.Height).Inflate(16);
-            var pill = new Rect(-270, b.Height, 540, _m.PillGap + _m.PillHeight).Inflate(12);
+            // the open body and the tab bar under it (540 wide, a little wider than the bar), as they sit on the
+            // stage, brought into the notch's frame (on a side the bar is under the body, not past its depth)
+            var g = _m.Geometry;
+            var (ba, bd) = _m.BodyExtent;
+            var body = new Rect(-ba / 2, 0, ba, bd).Inflate(16);
+            var pill = g.ToNotch(g.PillHome(_m.BodySize, 0, 540, _m.PillGap + _m.PillHeight)).Inflate(12);
             bool inside = body.Contains(p) || pill.Contains(p);
             if (inside || _m.MenuOpen) _collapseAt = null;
             else if (_collapseAt is null && !_m.Pinned) _collapseAt = now + CollapseDelay;

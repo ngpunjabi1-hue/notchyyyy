@@ -83,15 +83,15 @@ public static class DebugHarness
             s.Model.Changed += Write;
         }
 
-        // --pointer-debug: where the app thinks the stage's top centre is on screen, and where the pointer is
+        // --pointer-debug: where the app thinks the stage's origin is on screen, and where the pointer is
         if (Debug.Has("--pointer-debug"))
             At(1.5, () =>
             {
-                var o = s.Stage.PointToScreen(new Point(s.Stage.Bounds.Width / 2, 0));
+                var o = s.Stage.PointToScreen(new Point(0, 0));
                 var cg = OperatingSystem.IsMacOS() ? Platform.MacPointerProbe.Global() : null;
                 var rel = Platform.PointerSources.ForThisOS().Read(s.Stage);
                 File.WriteAllText(Path.Combine(Path.GetTempPath(), "notchyyyy-pointer.txt"),
-                    $"stageTopCentreScreen {o.X} {o.Y}\nscaling {s.Window.RenderScaling}\nwindowPosition {s.Window.Position.X} {s.Window.Position.Y}\n" +
+                    $"stageOriginScreen {o.X} {o.Y}\nscaling {s.Window.RenderScaling}\nwindowPosition {s.Window.Position.X} {s.Window.Position.Y}\n" +
                     $"pointerGlobal {cg?.X} {cg?.Y}\npointerRelative {rel?.X} {rel?.Y}\n");
             });
 
@@ -122,20 +122,26 @@ public static class DebugHarness
         void At(double t, Action a) => DispatcherTimer.RunOnce(a, TimeSpan.FromSeconds(t));
         s.UseFakePointer = true;
 
-        var far = new Point(0, 400);
+        // positions in the notch's own frame (along its edge, depth from it), so the script runs on any edge
+        var g = s.Stage.Geometry;
+        var (ba, bd) = m.BodyExtent;
+        var band = g.ToNotch(g.PillHome(m.BodySize, m.PillGap, 364, 42));        // the tab pill under the body
+        var below = g.ToNotch(g.PillHome(m.BodySize, m.PillGap + 42 + 40, 364, 1)).Center;   // under that band
+        double zone = m.ClosedCore / 2 + 56;                                     // the hot zone either side of the notch
+        var far = new Point(0, bd + 100);
         var pill = new Point(0, 12);
         s.FakePointer = far;
         At(0.5, () => Check("starts closed", !m.Expanded && !m.Hovering));
         At(1.0, () => s.FakePointer = pill);
         At(1.07, () => Check("pointer on the pill swells it before opening", m.Hovering && !m.Expanded));
         At(1.40, () => Check("opens after the hover delay", m.Expanded && !m.Hovering));
-        At(1.6, () => s.FakePointer = new Point(250, 220));
+        At(1.6, () => s.FakePointer = new Point(ba * 0.35, bd * 0.7));
         At(2.4, () => Check("stays open while the pointer is inside the body", m.Expanded));
-        At(2.5, () => s.FakePointer = new Point(-340, 300));   // within the 16 px margin of the body
+        At(2.5, () => s.FakePointer = new Point(-(ba / 2 + 8), bd * 0.5));   // within the 16 px margin of the body
         At(3.2, () => Check("the 16 px margin around the body still counts as inside", m.Expanded));
-        At(3.3, () => s.FakePointer = new Point(0, 330));      // the tab pill's band under the body
+        At(3.3, () => s.FakePointer = band.Center);            // the tab pill's band under the body
         At(4.0, () => Check("the tab-pill band under the body counts as inside", m.Expanded));
-        At(4.1, () => s.FakePointer = new Point(420, 200));    // outside
+        At(4.1, () => s.FakePointer = new Point(ba / 2 + 70, bd * 0.66));    // outside
         At(4.35, () => Check("doesn't close the moment the pointer leaves", m.Expanded));
         At(4.6, () => Check("closes 0.35 s after the pointer leaves", !m.Expanded));
         At(5.0, () => s.FakePointer = pill);
@@ -145,9 +151,9 @@ public static class DebugHarness
         At(6.4, () => s.FakePointer = far);
         At(6.7, () => s.FakePointer = pill);
         At(7.1, () => Check("opens again once the pointer has left and returned", m.Expanded));
-        At(7.2, () => s.FakePointer = new Point(0, 380));       // below the tab-pill band, outside everything
+        At(7.2, () => s.FakePointer = below);                  // below the tab-pill band, outside everything
         At(7.8, () => Check("closes from below the tab-pill band too", !m.Expanded));
-        At(8.0, () => s.FakePointer = new Point(147, 12));      // just outside the hot zone (±146 = 56 px either side of the notch)
+        At(8.0, () => s.FakePointer = new Point(zone + 1, 12));   // just outside the hot zone (56 px either side of the notch)
         At(8.5, () => Check("the hot zone ends 56 px either side of the notch", !m.Hovering && !m.Expanded));
         At(8.6, () =>
         {

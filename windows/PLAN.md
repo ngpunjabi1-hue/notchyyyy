@@ -129,6 +129,14 @@ Voice notes (on-device Whisper, English and Hinglish), the Agent tab (Claude, Co
   browser tabs and title bars under it. The hover area is unchanged, so it's no harder to open.
 - **…and narrower**: its empty middle is 120 pt, not the Mac's 180 (which covers the camera notch Windows laptops
   don't have): 224 pt with Sprout, 256 with a timer or the stopwatch. The hover area keeps the same 56 pt either side.
+- **The notch lives on a side of the screen on Windows** (right by default, or left: Settings › Behaviour › Notch
+  position; the top isn't offered, since tabs and title bars live there). Closed, it's a slim pill 30 pt deep running
+  224 pt down the edge, halfway down the work area: Sprout at its top, the music bars, timer, stopwatch or Zz at its
+  bottom. Hovering slides the full notch out of the edge: the same 700×300 panel, upright, with the tab bar under it.
+  One frame does it all (`Notch/NotchGeometry.cs`): the shape, its springs and the hover zones work along the edge
+  and in from it, and a single matrix puts that on the screen for the edge in use. Changing edge closes the notch
+  first, then moves it. Tests: `SideEdgeTests` (geometry, pixels, frame-by-frame opening, hover, clicks, the bubble);
+  the CI self-test runs on the real desktop with the right edge (dark runs) and the left (light runs).
 - **Raw Skia drawing applies the current opacity itself** (Sprout, the record, the colour field): without it the big
   Sprout stayed fully opaque while Home cross-faded away (an old bug from step 4, found frame by frame in step 6).
 

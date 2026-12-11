@@ -218,9 +218,25 @@ public sealed class NotchModel
     /// Windows laptops have no notch: a slim pill centred at the top of the screen, like the Mac app on
     /// screens without one. Its height is also the open body's header row.
     public Size NotchSize { get; } = new(180, 32);
-    /// The closed pill is a little shorter than the open header (28, not 32), so it covers less of the windows
-    /// under it (browser tabs, title bars).
-    public double ClosedHeight => 28;
+    /// The closed pill's depth (away from its screen edge): 28 at the top (a little less than the open header's 32,
+    /// so it covers less of the tabs and title bars under it), 30 on a side (a slim vertical pill).
+    public double ClosedHeight => Edge == NotchEdge.Top ? 28 : 30;
+
+    /// The screen edge the notch lives on (Settings › Behaviour; right by default on Windows). The shell moves it
+    /// when the setting changes (after closing the notch, so the open panel never jumps from under the pointer).
+    public NotchEdge Edge
+    {
+        get => _edge;
+        set { if (_edge == value) return; _edge = value; StageSize = null; Changed?.Invoke(nameof(Edge)); }
+    }
+    private NotchEdge _edge = Prefs.Shared.Edge;
+    /// The stage (the overlay window's content) size, set by the stage as it lays out; the edge's own size until then.
+    public Size? StageSize { get; set; }
+    /// Where the notch is: its own frame (along its edge, depth away from it) mapped onto the stage.
+    public NotchGeometry Geometry => new(Edge, StageSize ?? NotchGeometry.StageFor(Edge));
+    /// The open body's and the bubble's extent in the notch's frame (along, depth): turned on a side.
+    public (double Along, double Depth) BodyExtent => Geometry.Fit(BodySize);
+    public (double Along, double Depth) PeekExtent => Geometry.Fit(PeekSize);
     /// The closed pill's empty middle, between Sprout and the live activity. On a Mac it covers the camera notch (180);
     /// Windows laptops have none, so it only has to keep the two sides apart (120), and the pill is that much narrower.
     public double ClosedCore => 120;

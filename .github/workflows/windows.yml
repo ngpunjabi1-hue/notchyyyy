@@ -44,10 +44,11 @@ jobs:
           Get-Content "$env:RUNNER_TEMP/selftest/selftest-dark.txt"
           exit $p.ExitCode
 
-      - name: Overlay self-test (light)
+      # the dark runs use the default edge (right), the light ones the left
+      - name: Overlay self-test (light, left edge)
         if: always() && steps.publish.outcome == 'success'
         run: |
-          $p = Start-Process -FilePath "$env:RUNNER_TEMP/app/Notchyyyy.exe" -ArgumentList '--win-selftest','--light','--out',"$env:RUNNER_TEMP/selftest" -PassThru -Wait
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP/app/Notchyyyy.exe" -ArgumentList '--win-selftest','--light','--edge','left','--out',"$env:RUNNER_TEMP/selftest" -PassThru -Wait
           Get-Content "$env:RUNNER_TEMP/selftest/selftest-light.txt"
           exit $p.ExitCode
 
@@ -83,11 +84,11 @@ jobs:
           Get-Content "$env:RUNNER_TEMP/selftest/scale-125/selftest-dark.txt"
           exit $p.ExitCode
 
-      - name: Overlay self-test at 150 % (1920x1080)
+      - name: Overlay self-test at 150 % (1920x1080, left edge)
         if: always() && steps.publish.outcome == 'success'
         run: |
           ./ci/display.ps1 -Width 1920 -Height 1080 -Scale 150
-          $p = Start-Process -FilePath "$env:RUNNER_TEMP/app/Notchyyyy.exe" -ArgumentList '--win-selftest','--light','--out',"$env:RUNNER_TEMP/selftest/scale-150" -PassThru -Wait
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP/app/Notchyyyy.exe" -ArgumentList '--win-selftest','--light','--edge','left','--out',"$env:RUNNER_TEMP/selftest/scale-150" -PassThru -Wait
           Get-Content "$env:RUNNER_TEMP/selftest/scale-150/selftest-light.txt"
           exit $p.ExitCode
 
