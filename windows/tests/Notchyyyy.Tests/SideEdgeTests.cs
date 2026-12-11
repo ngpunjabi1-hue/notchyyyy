@@ -328,22 +328,136 @@ public class SideEdgeTests
         Assert.True(rig.Bar.ZzShown > 0.9);
     }
 
-    /// The bubble on the right: the pill swells out of the edge into it (flush right, centred), and its button takes
-    /// a real click.
+    /// The bubble on a side: a portrait card growing out of the pill along the edge (flush with it, centred on it),
+    /// Sprout at its top with the ring, bell or tick in the corner, the words centred under it (a long name wraps
+    /// instead of running off), the buttons stacked full width with the main one first. Every kind fits inside, and
+    /// the buttons take real clicks.
+    [AvaloniaTheory]
+    [InlineData(NotchEdge.Right, Peek.Hydrate)] [InlineData(NotchEdge.Left, Peek.Hydrate)]
+    [InlineData(NotchEdge.Right, Peek.Cheer)] [InlineData(NotchEdge.Right, Peek.Updated)]
+    [InlineData(NotchEdge.Right, Peek.TimerDone)] [InlineData(NotchEdge.Left, Peek.TimerDone)]
+    public void TheBubbleIsACardAlongTheEdge(NotchEdge edge, Peek kind)
+    {
+        using var rig = new Rig(edge);
+        rig.M.UserName = "Alexandria Montgomery";
+        if (kind == Peek.TimerDone) { rig.M.Countdown.Duration = 300; rig.M.Countdown.Label = "Tea for the whole office"; }
+        rig.M.ShowPeek(kind, rig.Clock.Now, 40);
+        var bmp = rig.Run(rig.Clock.Now + 1.2);
+        string name = $"bubble-{edge}-{kind}".ToLowerInvariant();
+        bmp.Save(Path.Combine(Out("side"), name + ".png"), new PngBitmapEncoderOptions());
+        var g = rig.Stage.Geometry;
+        var size = rig.M.PeekSize;
+        // a portrait card when it asks something; a shorter one for a note (about as tall as it is deep)
+        Assert.Equal(NotchModel.Asks(kind) ? 236 : 172, size.Height);
+        Assert.Equal(NotchModel.SideBubbleWidth, size.Width);
+        var card = g.Place(size);
+        Assert.True(Near(rig.Stage.ShapeBounds, card.Inflate(new Thickness(0, 10)), 1), $"bubble {rig.Stage.ShapeBounds}, expected {card} and its flares");
+        var bubble = rig.Stage.Peek;
+        Rect On(Control c) => new(c.TranslatePoint(new Point(0, 0), rig.Stage)!.Value, c.Bounds.Size);
+        // everything it shows sits inside the card, clear of its rounded corners and its flares
+        var inner = card.Deflate(10);
+        var shown = bubble.GetVisualDescendants().OfType<Control>()
+            .Where(c => c.IsEffectivelyVisible && c is TextBlock or PeekButton or Sprout.SproutView or GlassRing or BellView or IconView).ToList();
+        Assert.NotEmpty(shown);
+        foreach (var c in shown)
+            Assert.True(inner.Contains(On(c)), $"{c.GetType().Name} at {On(c)} is outside the card {inner}");
+        // and sits in its middle: the space above Sprout and below the last thing shown within 12 pt of each other
+        var used = shown.Select(On).Aggregate((a, b) => a.Union(b));
+        Assert.True(Math.Abs((used.Top - card.Top) - (card.Bottom - used.Bottom)) <= 12,
+            $"content {used} is off-centre in the card {card} ({used.Top - card.Top:0} above, {card.Bottom - used.Bottom:0} below)");
+        // the words aren't cut off: two lines at most, no ellipsis needed for these
+        foreach (var t in bubble.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible))
+        {
+            Assert.True(t.TextLayout.TextLines.Count <= 2, $"\"{t.Text}\" runs to {t.TextLayout.TextLines.Count} lines");
+            Assert.False(t.TextLayout.TextLines.Any(l => l.HasCollapsed), $"\"{t.Text}\" is cut short");
+        }
+        // the buttons: stacked, the same width, the main one first
+        var (main, other) = kind == Peek.TimerDone ? (bubble.TimerDoneButton, bubble.PlusMinuteButton) : (bubble.DrankButton, bubble.LaterButton);
+        if (NotchModel.Asks(kind))
+        {
+            Rect a = On(main), b = On(other);
+            Assert.True(a.Bottom <= b.Top, $"the main button {a} isn't above the other {b}");
+            Assert.Equal(a.Width, b.Width, 1);
+            Assert.Equal(card.Width - 32, a.Width, 1);
+            // and they take real clicks
+            if (kind == Peek.Hydrate)
+            {
+                int glasses = rig.M.Water.Count;
+                rig.Click(a.Center);
+                Assert.Equal(glasses + 1, rig.M.Water.Count);
+                Assert.Equal(Peek.Cheer, rig.M.Peeking);
+                // the cheer is shorter: the card settles to its size, everything still inside
+                bmp = rig.Run(rig.Clock.Now + 1.0);
+                bmp.Save(Path.Combine(Out("side"), name + "-then-cheer.png"), new PngBitmapEncoderOptions());
+                card = g.Place(rig.M.PeekSize);
+                Assert.True(Near(rig.Stage.ShapeBounds, card.Inflate(new Thickness(0, 10)), 1), $"after the cheer {rig.Stage.ShapeBounds}, expected {card}");
+            }
+            else
+            {
+                rig.Click(b.Center);    // +1 min
+                Assert.Equal(Peek.None, rig.M.Peeking);
+            }
+        }
+        else
+        {
+            Assert.False(main.IsEffectivelyVisible);
+            Assert.False(other.IsEffectivelyVisible);
+        }
+    }
+
+    /// Frame by frame at 120 Hz on the right: the card grows out of the pill and tucks back into it, flush with the
+    /// edge and centred on it the whole way, without pops.
     [AvaloniaFact]
-    public void TheBubbleOnTheRight()
+    public void TheBubbleGrowsAndTucksWithoutPops()
     {
         using var rig = new Rig(NotchEdge.Right);
-        rig.M.ShowPeek(Peek.Hydrate, rig.Clock.Now, 40);
-        var bmp = rig.Run(rig.Clock.Now + 1.2);
-        bmp.Save(Path.Combine(Out("side"), "bubble-right.png"), new PngBitmapEncoderOptions());
         var g = rig.Stage.Geometry;
-        var bubble = g.Place(rig.M.PeekSize).Inflate(new Thickness(0, 10));
-        Assert.True(Near(rig.Stage.ShapeBounds, bubble, 1), $"bubble {rig.Stage.ShapeBounds}, expected {bubble}");
-        var drank = rig.Stage.Peek.DrankButton;
-        int glasses = rig.M.Water.Count;
-        rig.Click(drank.TranslatePoint(new Point(drank.Bounds.Width / 2, 14), rig.Win)!.Value);
-        Assert.Equal(glasses + 1, rig.M.Water.Count);
+        var area = g.Place(new Size(NotchModel.SideBubbleWidth, 236)).Inflate(14);
+        Px? prev = null;
+        var jumps = new List<double>();
+        for (int i = 0; i < 200; i++)
+        {
+            if (i == 10) rig.M.ShowPeek(Peek.Hydrate, rig.Clock.Now, 40);
+            if (i == 110) rig.M.EndPeek();
+            rig.Step(rig.Clock.Now + 1 / 120.0);
+            var sh = rig.Stage.ShapeBounds;
+            Assert.True(Math.Abs(sh.Right - g.Stage.Width) < 0.6, $"frame {i}: not flush with the edge: {sh}");
+            Assert.True(Math.Abs(sh.Center.Y - g.Stage.Height / 2) < 0.6, $"frame {i}: not centred on the edge: {sh}");
+            if (i % 2 == 0)
+            {
+                var px = new Px(rig.Frame(), 2);
+                if (prev is not null)
+                {
+                    int changed = 0, n = 0;
+                    for (double y = area.Y; y < area.Bottom; y += 4) for (double x = Math.Max(0, area.X); x < g.Stage.Width; x += 4)
+                    { n++; if (Px.Dist(px.At(x, y), prev.At(x, y)) > 40) changed++; }
+                    jumps.Add((double)changed / n);
+                }
+                prev = px;
+            }
+        }
+        File.WriteAllLines(Path.Combine(Out("side-motion"), "bubble-right.txt"), jumps.Select(j => j.ToString("0.0000")));
+        Assert.True(jumps.Sum() > 0.3, "nothing moved");
+        for (int i = 0; i < jumps.Count; i++)
+        {
+            double around = Math.Max(i > 0 ? jumps[i - 1] : 0, i + 1 < jumps.Count ? jumps[i + 1] : 0);
+            Assert.False(jumps[i] > 0.02 && jumps[i] > 2.5 * around, $"a pop at sampled frame {i + 1}: {jumps[i]:P1} (around {around:P1})");
+        }
+    }
+
+    /// At the top the bubble is still the strip under the notch.
+    [AvaloniaFact]
+    public void AtTheTopTheBubbleIsStillAStrip()
+    {
+        using var rig = new Rig(NotchEdge.Top);
+        rig.M.ShowPeek(Peek.Hydrate, rig.Clock.Now, 40);
+        rig.Run(rig.Clock.Now + 1.2);
+        Assert.Equal(new Size(420, rig.M.NotchSize.Height + 60), rig.M.PeekSize);
+        var b = rig.Stage.Peek;
+        var drank = b.DrankButton.TranslatePoint(new Point(0, 0), rig.Stage)!.Value;
+        var later = b.LaterButton.TranslatePoint(new Point(0, 0), rig.Stage)!.Value;
+        Assert.Equal(drank.Y, later.Y, 1);           // side by side
+        Assert.True(later.X < drank.X);
     }
 
     /// Moving to the other edge (the shell does it with the notch closed): the closed pill follows at once.

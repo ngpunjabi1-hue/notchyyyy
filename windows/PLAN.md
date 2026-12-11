@@ -135,7 +135,10 @@ Voice notes (on-device Whisper, English and Hinglish), the Agent tab (Claude, Co
   bottom. Hovering slides the full notch out of the edge: the same 700×300 panel, upright, with the tab bar under it.
   One frame does it all (`Notch/NotchGeometry.cs`): the shape, its springs and the hover zones work along the edge
   and in from it, and a single matrix puts that on the screen for the edge in use. Changing edge closes the notch
-  first, then moves it. Tests: `SideEdgeTests` (geometry, pixels, frame-by-frame opening, hover, clicks, the bubble);
+  first, then moves it. On a side the bubble is a portrait card growing out of the pill along the edge (176 pt
+  deep; 236 long when it asks something, 172 for a note): Sprout at its top with the ring, bell or tick in the
+  corner, the words centred under it (two lines at most), the buttons stacked full width, the main one first.
+  Tests: `SideEdgeTests` (geometry, pixels, frame-by-frame opening, hover, clicks, the bubble);
   the CI self-test runs on the real desktop with the right edge (dark runs) and the left (light runs).
 - **Raw Skia drawing applies the current opacity itself** (Sprout, the record, the colour field): without it the big
   Sprout stayed fully opaque while Home cross-faded away (an old bug from step 4, found frame by frame in step 6).

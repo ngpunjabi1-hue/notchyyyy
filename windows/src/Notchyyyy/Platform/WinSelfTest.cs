@@ -674,8 +674,13 @@ public static class WinSelfTest
                 // the water bubble
                 sh.Remind();
                 await Wait(1.2);
-                Check("a reminder swells the closed notch into a bubble", sh.Model.Peeking == Notch.Peek.Hydrate && !sh.Model.Expanded && Math.Abs(sh.Stage.CurrentWidth - 420) < 1,
-                    $"peek {sh.Model.Peeking}, width {sh.Stage.CurrentWidth:0}");
+                // its size: a 420 strip under the notch at the top; on a side a portrait card along the edge (plus a
+                // 10 pt flare at each end where it meets the edge)
+                var (peekAlong, peekDepth) = sh.Model.PeekExtent;
+                double wantAlong = peekAlong + (geo.Side ? 20 : 0);
+                Check("a reminder swells the closed notch into a bubble", sh.Model.Peeking == Notch.Peek.Hydrate && !sh.Model.Expanded
+                    && Math.Abs(sh.Stage.CurrentWidth - wantAlong) < 1 && Math.Abs(sh.Stage.CurrentHeight - peekDepth) < 1,
+                    $"peek {sh.Model.Peeking}, {sh.Stage.CurrentWidth:0} along × {sh.Stage.CurrentHeight:0} deep, expected {wantAlong:0} × {peekDepth:0}");
                 Save(Capture(), Path.Combine(dir, $"{theme}-18-water-bubble.png"));
                 var dp = sh.Stage.Peek.DrankButton.TranslatePoint(new Point(sh.Stage.Peek.DrankButton.Bounds.Width / 2, 14), sh.Window)!.Value;
                 SetCursorPos(rc.L + Px(dp.X), rc.T + Px(dp.Y));

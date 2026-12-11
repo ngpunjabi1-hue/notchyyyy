@@ -26,6 +26,9 @@ public sealed class PeekBubble : Panel
     private readonly TextBlock _title, _detail;
     private readonly PeekButton _later, _drank, _plusMinute, _timerDone;
     private readonly BellView _bell;
+    private readonly Grid _corner;
+    private readonly StackPanel _buttons, _words;
+    private bool? _side;
 
     public PeekBubble(NotchModel m, IClock clock)
     {
@@ -44,21 +47,70 @@ public sealed class PeekBubble : Panel
         _ring = new GlassRing(clock) { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         _done = new IconView(IconKind.CheckCircle, 15, LT.Green) { Width = 16, Height = 16, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         _bell = new BellView(clock) { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-        var top = new Grid { Height = m.NotchSize.Height, Margin = new Thickness(16, 0), Children = { _sprout, _ring, _done, _bell } };
+        _corner = new Grid { Children = { _ring, _done, _bell } };
         _title = new TextBlock { FontFamily = LT.Ui, FontSize = LT.TextSize(13), FontWeight = FontWeight.SemiBold, Foreground = Brushes.White };
         _detail = new TextBlock { FontFamily = LT.Ui, FontSize = LT.TextSize(11), Foreground = new SolidColorBrush(Color.FromRgb(148, 148, 148)) };
         _later = new PeekButton(clock, "Later", null, false, () => { _m.Water.Later(); _m.EndPeek(); });
         _drank = new PeekButton(clock, "Drank", IconKind.Drop, true, Drank);
         _plusMinute = new PeekButton(clock, "+1 min", null, false, () => { _m.Countdown.Add(60); _m.EndPeek(); });
         _timerDone = new PeekButton(clock, "Done", null, true, () => { _m.Countdown.Reset(); _m.EndPeek(); }) { Tint = LT.AccentOf(Prefs.Shared.Accent) };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Children = { _later, _drank, _plusMinute, _timerDone } };
-        var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { _title, _detail } };
-        var row = new Grid { Margin = new Thickness(20, 0), Children = { words, buttons } };
-        var grid = new Grid { RowDefinitions = new RowDefinitions($"{m.NotchSize.Height},*"), Children = { top } };
-        Grid.SetRow(row, 1);
-        grid.Children.Add(row);
-        Children.Add(grid);
+        _buttons = new StackPanel { Spacing = 8 };
+        _words = new StackPanel { Spacing = 2 };
+        Children.Add(new Panel());
         Refresh();
+    }
+
+    /// Lays the bubble out for the edge the notch is on: at the top, a strip (Sprout and the ring along the notch,
+    /// the words on the left, the buttons on the right); on a side, a portrait card (Sprout at the top with the ring
+    /// in its corner, the words centred under it, the buttons stacked full width, the main one first).
+    private void LayOut()
+    {
+        bool side = _m.Edge != NotchEdge.Top;
+        if (_side == side) return;
+        _side = side;
+        foreach (var p in new Panel[] { _corner, _buttons, _words }) p.Children.Clear();
+        if (_sprout.Parent is Panel sp) sp.Children.Remove(_sprout);
+        if (_corner.Parent is Panel cp) cp.Children.Remove(_corner);
+        _corner.Children.AddRange(new Control[] { _ring, _done, _bell });
+        _words.Children.AddRange(new Control[] { _title, _detail });
+        var align = side ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+        foreach (var b in new[] { _later, _drank, _plusMinute, _timerDone }) { b.HorizontalAlignment = align; b.Centred = side; }
+        foreach (var t in new[] { _title, _detail })
+        {
+            t.TextAlignment = side ? TextAlignment.Center : TextAlignment.Left;
+            t.TextWrapping = side ? TextWrapping.Wrap : TextWrapping.NoWrap;
+            t.MaxLines = side ? 2 : 1;
+            t.TextTrimming = TextTrimming.CharacterEllipsis;
+        }
+        _corner.HorizontalAlignment = HorizontalAlignment.Right;
+        _corner.VerticalAlignment = side ? VerticalAlignment.Top : VerticalAlignment.Center;
+        _sprout.HorizontalAlignment = side ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        _sprout.VerticalAlignment = side ? VerticalAlignment.Top : VerticalAlignment.Center;
+        Control root;
+        if (!side)
+        {
+            _buttons.Orientation = Orientation.Horizontal;
+            _buttons.HorizontalAlignment = HorizontalAlignment.Right; _buttons.VerticalAlignment = VerticalAlignment.Center;
+            _buttons.Children.AddRange(new Control[] { _later, _drank, _plusMinute, _timerDone });
+            _words.VerticalAlignment = VerticalAlignment.Center; _words.Margin = default;
+            var top = new Grid { Height = _m.NotchSize.Height, Margin = new Thickness(16, 0), Children = { _sprout, _corner } };
+            var row = new Grid { Margin = new Thickness(20, 0), Children = { _words, _buttons } };
+            var grid = new Grid { RowDefinitions = new RowDefinitions($"{_m.NotchSize.Height},*"), Children = { top, row } };
+            Grid.SetRow(row, 1);
+            root = grid;
+        }
+        else
+        {
+            _buttons.Orientation = Orientation.Vertical;
+            _buttons.HorizontalAlignment = HorizontalAlignment.Stretch; _buttons.VerticalAlignment = VerticalAlignment.Top;
+            _buttons.Children.AddRange(new Control[] { _drank, _later, _timerDone, _plusMinute });
+            _words.VerticalAlignment = VerticalAlignment.Top; _words.Margin = new Thickness(0, 10, 0, 0);
+            _buttons.Margin = new Thickness(0, 16, 0, 0);
+            var head = new Grid { Height = 30, Children = { _sprout, _corner } };
+            root = new StackPanel { Margin = new Thickness(16, 16, 16, 16), VerticalAlignment = VerticalAlignment.Center, Children = { head, _words, _buttons } };
+        }
+        Children.Clear();
+        Children.Add(root);
     }
 
     public PeekButton LaterButton => _later;
@@ -84,6 +136,8 @@ public sealed class PeekBubble : Panel
         var w = _m.Water;
         bool cheer = _m.Peeking == Peek.Cheer, updated = _m.Peeking == Peek.Updated, timer = _m.Peeking == Peek.TimerDone;
         string first = _m.FirstName;
+        LayOut();
+        Width = _m.PeekSize.Width; Height = _m.PeekSize.Height;
         if (timer)
         {
             var cd = _m.Countdown;
@@ -107,6 +161,7 @@ public sealed class PeekBubble : Panel
         }
         _later.IsVisible = _drank.IsVisible = !cheer && !updated && !timer;
         _plusMinute.IsVisible = _timerDone.IsVisible = timer;
+        _buttons.IsVisible = !cheer && !updated;     // no empty row (and its margin) under a bubble that asks nothing
         _timerDone.Tint = LT.AccentOf(Prefs.Shared.Accent);
         _ring.IsVisible = !updated && !timer;
         _done.IsVisible = updated;
@@ -166,6 +221,8 @@ public sealed class PeekButton : SpringControl
     public int Presses { get; private set; }
     /// The prominent fill (water blue unless set; then the text is white, as on the Mac).
     public Color? Tint { get; set; }
+    /// Its label centred in whatever width it's given (the stacked, full-width buttons on a side).
+    public bool Centred { get; set; }
     private FormattedText T(Color c) => new(_title, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(LT.Ui, FontStyle.Normal, FontWeight.SemiBold), LT.TextSize(11.5), new SolidColorBrush(c));
     protected override Size MeasureOverride(Size available) => new(12 + (_icon is null ? 0 : 15) + T(Colors.White).Width + 12, 28);
     protected override void OnPointerEntered(PointerEventArgs e) { base.OnPointerEntered(e); Go(_hover, 1, LT.Hover); }
@@ -184,9 +241,9 @@ public sealed class PeekButton : SpringControl
         var fill = _prominent ? (Tint ?? PeekBubble.WaterBlue).WithOpacity(0.9 + 0.1 * h) : Colors.White.WithOpacity(0.09 + 0.07 * h);
         ctx.DrawRectangle(new SolidColorBrush(fill), null, r, 14 * s, 14 * s);
         var ink = _prominent ? (Tint is null ? Colors.Black : Colors.White) : Colors.White.WithOpacity(0.8 + 0.2 * h);
-        double x = 12;
-        if (_icon is { } icon) { Icons.Draw(ctx, icon, new Point(x + 5, 14), 11, ink); x += 15; }
         var t = T(ink);
+        double x = Centred ? (w - ((_icon is null ? 0 : 15) + t.Width)) / 2 : 12;
+        if (_icon is { } icon) { Icons.Draw(ctx, icon, new Point(x + 5, 14), 11, ink); x += 15; }
         ctx.DrawText(t, new Point(x, 14 - t.Height / 2));
     }
 }

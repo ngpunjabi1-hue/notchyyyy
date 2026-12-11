@@ -203,6 +203,7 @@ public sealed class NotchStage : Panel
                 }
                 else _peekPour.AnimateTo(1, 0.12, Ease.In, now);
                 _peekHost.IsHitTestVisible = pk;
+                InvalidateMeasure(); InvalidateArrange();   // on a side the card is taller when it asks something
                 break;
             case nameof(NotchModel.Onboarded):
                 _bodyView.SetupChanged(now, animate: _bodyShown);

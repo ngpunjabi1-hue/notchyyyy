@@ -87,12 +87,21 @@ public sealed class NotchModel
     private Action? _peekDone;
     /// The bubble shows (only while the notch is closed).
     public bool PeekShown => Peeking != Peek.None && !Expanded;
-    public Size PeekSize => new(420, NotchSize.Height + 60);
+    /// The bubble's content (upright). At the top, a wide strip under the notch; on a side, a portrait card that
+    /// grows out of the pill along the edge, taller when it asks something (two stacked buttons).
+    public Size PeekSize => Edge == NotchEdge.Top ? new(420, NotchSize.Height + 60)
+        : new(SideBubbleWidth, Asks(_lastPeek) ? 236 : 172);
+    public const double SideBubbleWidth = 176;
+    /// The bubble asks something (it has buttons): a sip, or a timer that ran out.
+    public static bool Asks(Peek p) => p is Peek.Hydrate or Peek.TimerDone;
+    // the last thing a bubble said (its size holds while it tucks away)
+    private Peek _lastPeek = Peek.Hydrate;
 
     /// Shows the bubble for <paramref name="seconds"/>; <paramref name="timedOut"/> runs if it's left alone that long.
     public void ShowPeek(Peek p, double now, double seconds, Action? timedOut = null)
     {
         Peeking = p; _peekUntil = now + seconds; _peekDone = timedOut;
+        if (p != Peek.None) _lastPeek = p;
         Changed?.Invoke(nameof(Peeking));
     }
 
